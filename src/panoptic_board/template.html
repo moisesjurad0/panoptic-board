@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en" data-title="arc">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="panoptic-board">
+<title>{{TITLE}} · panoptic-board</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Ccircle cx='48' cy='48' r='40' fill='none' stroke='%230c7f7a' stroke-width='5' stroke-dasharray='9 5' opacity='.75'/%3E%3Cg fill='%23075a5c'%3E%3Cpath d='M42 70h12l-2-26h-8z'/%3E%3Crect x='40' y='38' width='16' height='7' rx='1'/%3E%3Cpath d='M44 38l4-8 4 8z'/%3E%3C/g%3E%3Cg stroke='%23ffc21a' stroke-width='4' stroke-linecap='round'%3E%3Cpath d='M58 40l18-8'/%3E%3Cpath d='M38 40l-18-8'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#f6f5f2; --card:#ffffff; --ink:#1d1d1f; --muted:#6b6b70; --line:#e4e2dc; --chip:#f0eee8; --lane:#efede7;
+  --accent:#2f6fde; --accent-bg:#e8f0fd; --ok:#1f8a5b; --ok-bg:#e3f4ec; --warn:#b7791f; --warn-bg:#fbf1dd;
+  --hot:#c2410c; --hot-bg:#fdebdd; --teal:#0c7f7a;
+  --shadow:0 1px 2px rgba(0,0,0,.05),0 6px 18px rgba(0,0,0,.05); --r:14px; --gut:16px;
+  --tl:.55; --tc:.17;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#121214; --card:#1c1c1f; --ink:#ececee; --muted:#9d9da4; --line:#2c2c31; --chip:#26262b; --lane:#17171a;
+    --accent:#6b9bff; --accent-bg:#1f2a3d; --ok:#46c08a; --ok-bg:#16291f; --warn:#e0a94a; --warn-bg:#2c2412;
+    --hot:#ff9a62; --hot-bg:#3a2316; --teal:#3fc9b4;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 18px rgba(0,0,0,.3);
+    --tl:.78; --tc:.14;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent);text-decoration:none} a:hover{text-decoration:underline}
+button{font:inherit;color:inherit}
+[hidden]{display:none!important}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+
+/* header */
+header.top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.top .in{max-width:1400px;margin:0 auto;padding:10px var(--gut);display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
+.brand{display:flex;gap:10px;align-items:center;min-width:0}
+.logo{width:38px;height:38px;flex:none}
+.brand h1{margin:0;font-size:20px;line-height:1.1;letter-spacing:-.01em}
+.brand .sub{display:block;font-size:12.5px;font-weight:500;color:var(--muted);letter-spacing:0;margin-top:2px}
+.tabs{display:flex;background:var(--chip);border-radius:999px;padding:3px;gap:2px;overflow-x:auto;max-width:100%;scrollbar-width:none}
+.tabs button{border:0;background:none;padding:5px 12px;border-radius:999px;cursor:pointer;color:var(--muted);font-weight:600;font-size:13.5px;white-space:nowrap;display:flex;gap:6px;align-items:center}
+.tabs button[aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.tabs .n{background:var(--line);border-radius:999px;padding:0 7px;font-size:11.5px}
+.tabs button[aria-selected=true] .n{background:var(--accent-bg);color:var(--accent)}
+.tools{display:flex;gap:10px;align-items:center;margin-left:auto;font-size:12px;color:var(--muted)}
+.lang{display:inline-flex;background:var(--chip);border-radius:999px;padding:2px;gap:2px}
+.lang button{border:0;background:none;border-radius:999px;padding:3px 8px;font:700 11.5px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);cursor:pointer}
+.lang button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+
+/* title colours: a click on the word rotates arc -> stripes -> plain; OKLCH with a fixed lightness per scheme keeps every hue readable */
+.brand h1 .w{cursor:pointer}
+html[data-title="arc"] .brand h1 .ch{display:inline-block}
+@supports (background-clip:text) or (-webkit-background-clip:text){
+  html[data-title="arc"] .brand h1 .ch{
+    --h:calc(20 + var(--i) * 26);
+    color:transparent; -webkit-background-clip:text; background-clip:text;
+    background-image:linear-gradient(155deg, oklch(var(--tl) var(--tc) var(--h)) 10%, oklch(var(--tl) var(--tc) calc(var(--h) + 55)) 50%, oklch(var(--tl) var(--tc) calc(var(--h) + 110)) 90%);
+  }
+}
+html[data-title="stripes"] .brand h1 .w{text-shadow:-1.2px 0 0 rgb(0 190 215 / .75), 1.2px 0 0 rgb(255 45 120 / .7), 0 1.1px 0 rgb(255 205 0 / .8)}
+@media (prefers-reduced-motion: no-preference){
+  html[data-title="stripes"] .brand h1 .w{transition:text-shadow .4s ease}
+  html[data-title="stripes"] .brand h1:hover .w{text-shadow:-2px 0 0 rgb(0 190 215 / .8), 2px 0 0 rgb(255 45 120 / .75), 0 1.6px 0 rgb(255 205 0 / .85)}
+  .logo .beam{transform-origin:66px 30px;animation:sweep 5s ease-in-out infinite}
+  .logo .lit{animation:lit 5s ease-in-out infinite} .logo .lit2{animation-delay:-2.5s}
+}
+@keyframes sweep{0%,100%{transform:rotate(-3deg);opacity:.8}50%{transform:rotate(4deg);opacity:1}}
+@keyframes lit{0%,100%{opacity:.55}50%{opacity:1}}
+
+/* layout */
+main{max-width:1400px;margin:0 auto;padding:0 var(--gut) 80px}
+.line{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0 8px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;box-shadow:var(--shadow);cursor:pointer;text-align:left}
+.stat b{display:block;font-size:28px;line-height:1.1;letter-spacing:-.02em}
+.stat span{font-size:12.5px;color:var(--muted)}
+.stat.hot b{color:var(--hot)} .stat.run b{color:var(--warn)} .stat.you b{color:var(--accent)} .stat.box b{color:var(--teal)}
+.stat:hover{border-color:var(--accent)}
+.sayline{font-size:12.5px;color:var(--muted);margin:0 0 6px}
+.sayline code{background:var(--chip);border-radius:6px;padding:1px 6px}
+.warnbar{display:flex;gap:10px;align-items:flex-start;background:var(--warn-bg);color:var(--ink);border:1px solid color-mix(in srgb,var(--warn) 35%,transparent);border-radius:12px;padding:10px 14px;margin:12px 0;font-size:13.5px}
+.warnbar b{color:var(--warn)}
+.warnbar ul{margin:4px 0 0;padding-left:18px}
+h2.grp{font-size:12.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:26px 0 10px;display:flex;gap:8px;align-items:center}
+h2.grp .n{background:var(--chip);border-radius:999px;padding:1px 9px;font-size:12px;letter-spacing:0}
+
+/* kanban */
+.kanban{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:14px}
+.lane{background:var(--lane);border-radius:16px;padding:10px;min-height:120px}
+.lane h3{margin:2px 4px 10px;font-size:12.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);display:flex;justify-content:space-between}
+.lane h3 .n{background:var(--card);border-radius:999px;padding:0 8px;letter-spacing:0}
+.lane.todo h3{color:var(--muted)} .lane.wip h3{color:var(--accent)} .lane.stopped h3{color:var(--warn)} .lane.done h3{color:var(--ok)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 12px;margin-bottom:10px;box-shadow:var(--shadow)}
+.card h4{margin:6px 0 4px;font-size:15px;line-height:1.3}
+.card p{margin:0;font-size:13px;color:var(--muted)}
+.card .rows{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px}
+.card .rows li{font-size:12.5px;display:flex;gap:6px;align-items:baseline}
+.card.flag{border-color:color-mix(in srgb,var(--warn) 55%,transparent)}
+
+/* rows */
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:12px}
+.row{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 15px 12px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:8px}
+.row.running{border-left:4px solid var(--warn)} .row.open.decision{border-left:4px solid var(--hot)} .row.open.action{border-left:4px solid var(--accent)}
+.row.closed{opacity:.72}
+.row .h{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+.row .q{margin:0;font-size:15.5px;line-height:1.4;font-weight:600}
+.id{font:600 12px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--chip);border-radius:7px;padding:2px 7px;white-space:nowrap}
+.age{margin-left:auto;font-size:12px;color:var(--muted);white-space:nowrap}
+.pill{display:inline-flex;gap:4px;align-items:center;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:600;background:var(--chip);color:var(--muted);white-space:nowrap}
+.pill.open{background:var(--hot-bg);color:var(--hot)} .pill.running{background:var(--warn-bg);color:var(--warn)}
+.pill.closed,.pill.done{background:var(--ok-bg);color:var(--ok)} .pill.you,.pill.wip{background:var(--accent-bg);color:var(--accent)}
+.pill.waiting,.pill.blocked,.pill.deferred{background:var(--warn-bg);color:var(--warn)}
+.reco{background:var(--accent-bg);border-radius:10px;padding:8px 11px;font-size:13.5px}
+.reco b{color:var(--accent)}
+.ctx{font-size:13.5px;color:var(--muted);margin:0}
+.notes{list-style:none;margin:0;padding:0 0 0 12px;border-left:2px solid var(--line);display:flex;flex-direction:column;gap:5px}
+.notes li{font-size:13px} .notes time{color:var(--muted);font-size:12px;margin-right:6px}
+.ev{display:inline-flex;gap:4px;flex-wrap:wrap}
+.ev span{font:600 11.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--ok-bg);color:var(--ok);border-radius:6px;padding:1px 6px}
+.foot{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+.copy{margin-left:auto;border:1px solid var(--line);background:var(--bg);border-radius:9px;padding:3px 10px;cursor:pointer;font-size:12.5px}
+.copy:hover{border-color:var(--accent);color:var(--accent)}
+.copy.ok{border-color:var(--ok);color:var(--ok)}
+details.fold{margin-top:16px} details.fold>summary{cursor:pointer;color:var(--muted);font-size:13px}
+details.fold .list{margin-top:10px}
+
+/* inbox and docs */
+.msg{background:var(--card);border:1px solid var(--line);border-radius:16px 16px 16px 4px;padding:10px 14px;box-shadow:var(--shadow);max-width:860px;margin-bottom:10px}
+.msg.unread{border-left:4px solid var(--teal)}
+.msg .meta{display:flex;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:12.5px;margin-bottom:3px}
+.msg .meta b{color:var(--ink)}
+.msg p{margin:0}
+.msg.read{opacity:.7}
+.doc{display:flex;gap:12px;align-items:flex-start}
+.doc .ic{width:34px;height:34px;border-radius:9px;background:var(--accent-bg);color:var(--accent);display:grid;place-items:center;flex:none;font-weight:700}
+.empty{color:var(--muted);font-size:14px;padding:18px;border:1px dashed var(--line);border-radius:var(--r);text-align:center}
+footer{max-width:1400px;margin:0 auto;padding:0 var(--gut) 40px;color:var(--muted);font-size:12px;display:flex;gap:12px;flex-wrap:wrap}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+@media (max-width: 980px){ .kanban{grid-template-columns:repeat(2,minmax(0,1fr))} }
+@media (max-width: 640px){
+  :root{--gut:12px}
+  .top .in{gap:8px}
+  .tools{margin-left:0;width:100%;justify-content:space-between}
+  .tabs{width:100%}
+  .line{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kanban{grid-template-columns:1fr}
+  .stat b{font-size:24px}
+}
+</style>
+</head>
+<body>
+<header class="top"><div class="in">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 128 128" role="img" aria-label="panoptic-board logo: a lighthouse inside a ring of cells">
+      <defs>
+        <linearGradient id="pb-wall" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0c7f7a"/><stop offset=".55" stop-color="#19b394"/><stop offset="1" stop-color="#5fe3bd"/></linearGradient>
+        <linearGradient id="pb-back" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#075a5c"/><stop offset="1" stop-color="#0f8f83"/></linearGradient>
+        <linearGradient id="pb-tower" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#cfdde4"/><stop offset=".6" stop-color="#ffffff"/><stop offset="1" stop-color="#fff7e0"/></linearGradient>
+        <linearGradient id="pb-beam" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffe066" stop-opacity=".95"/><stop offset=".7" stop-color="#ffd23f" stop-opacity=".35"/><stop offset="1" stop-color="#ffd23f" stop-opacity="0"/></linearGradient>
+        <radialGradient id="pb-glow"><stop offset="0" stop-color="#fff3b0" stop-opacity=".9"/><stop offset="1" stop-color="#ffe066" stop-opacity="0"/></radialGradient>
+        <clipPath id="pb-rim"><ellipse cx="64" cy="72" rx="50" ry="14"/></clipPath>
+        <clipPath id="pb-body"><path d="M56 82 L59.5 38 L68.5 38 L72 82 Z"/></clipPath>
+      </defs>
+      <ellipse cx="64" cy="114" rx="54" ry="9" fill="#0b3b3a" opacity=".16"/>
+      <ellipse cx="64" cy="72" rx="50" ry="14" fill="#bff0df"/>
+      <g clip-path="url(#pb-rim)">
+        <path d="M14 72 A50 14 0 0 1 114 72 L114 85 A50 14 0 0 0 14 85 Z" fill="url(#pb-back)"/>
+        <g fill="#043f44"><rect x="20" y="66.5" width="3" height="6" rx="1"/><rect x="30.5" y="63" width="4" height="6.5" rx="1"/><rect x="44.5" y="60.5" width="5" height="7" rx="1"/><rect x="78.5" y="60.5" width="5" height="7" rx="1"/></g>
+        <g class="lit" fill="#ffd84d"><rect x="93.5" y="63" width="4" height="6.5" rx="1"/><rect x="105" y="66.5" width="3" height="6" rx="1"/></g>
+      </g>
+      <path class="beam" d="M66 30 L127 12 L127 54 Z" fill="url(#pb-beam)"/>
+      <path d="M14 72 A50 14 0 0 0 114 72 L114 104 A50 14 0 0 1 14 104 Z" fill="url(#pb-wall)"/>
+      <path d="M14 72 A50 14 0 0 0 114 72" fill="none" stroke="#b6f7e3" stroke-width="1.6" stroke-linecap="round"/>
+      <g fill="#075a5c">
+        <rect x="19.5" y="84" width="3.5" height="8.5" rx="1.6"/><rect x="29.3" y="87.7" width="5.4" height="8.5" rx="2.4"/><rect x="43.6" y="90.2" width="6.6" height="8.5" rx="3"/><rect x="60.5" y="91" width="7" height="8.5" rx="3.2"/>
+        <rect x="19.5" y="97" width="3.5" height="8.5" rx="1.6"/><rect x="29.3" y="100.7" width="5.4" height="8.5" rx="2.4"/><rect x="43.6" y="103.2" width="6.6" height="8.5" rx="3"/><rect x="60.5" y="104" width="7" height="8.5" rx="3.2"/>
+        <rect x="77.8" y="103.2" width="6.6" height="8.5" rx="3"/><rect x="105" y="97" width="3.5" height="8.5" rx="1.6"/>
+      </g>
+      <g class="lit" fill="#ffd84d"><rect x="77.8" y="90.2" width="6.6" height="8.5" rx="3"/><rect x="105" y="84" width="3.5" height="8.5" rx="1.6"/></g>
+      <g class="lit lit2" fill="#ffd84d"><rect x="93.4" y="87.7" width="5.4" height="8.5" rx="2.4"/><rect x="93.4" y="100.7" width="5.4" height="8.5" rx="2.4"/></g>
+      <ellipse cx="64" cy="82" rx="8.4" ry="2.4" fill="#9fb4bd"/>
+      <path d="M56 82 L59.5 38 L68.5 38 L72 82 Z" fill="url(#pb-tower)"/>
+      <g clip-path="url(#pb-body)" fill="#ff6b4a"><rect x="54" y="48" width="20" height="8"/><rect x="54" y="66" width="20" height="8"/></g>
+      <rect x="56.5" y="35" width="15" height="3.2" rx="1.2" fill="#1f3a44"/>
+      <circle cx="64" cy="30" r="11" fill="url(#pb-glow)"/>
+      <rect x="59" y="25" width="10" height="10" rx="1.6" fill="#fff3b0" stroke="#1f3a44" stroke-width="1.2"/>
+      <path d="M57.5 25 L64 17 L70.5 25 Z" fill="#ff6b4a"/>
+      <circle cx="64" cy="16" r="1.4" fill="#1f3a44"/>
+    </svg>
+    <h1><span class="w" role="img" aria-label="panoptic-board" title="Click to change the title colours">panoptic-board</span><span class="sub" id="board-title"></span></h1>
+  </div>
+  <nav class="tabs" role="tablist" id="tabs"></nav>
+  <div class="tools">
+    <span id="stamp" class="mono"></span>
+    <div class="lang" role="group" aria-label="Language"><button data-lang="en">EN</button><button data-lang="es">ES</button></div>
+  </div>
+</div></header>
+
+<main id="main"></main>
+<footer><span id="foot-version"></span><span>·</span><a href="https://github.com/moisesjurad0/panoptic-board">panoptic-board</a><span>·</span><span>MIT</span></footer>
+
+<script type="application/json" id="board-data">{{DATA}}</script>
+<script>
+'use strict';
+const DATA = JSON.parse(document.getElementById('board-data').textContent);
+const B = DATA.board;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const store = {
+  get(k){ try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v){ try { localStorage.setItem(k, v); } catch (e) {} },
+};
+
+/* ---------------------------------------------------------------- language: only the chrome is translated, rows stay as written */
+const T = {
+  en: {
+    board: 'Board', pending: 'Pending', inbox: 'Inbox', docs: 'Docs',
+    decisions: 'decisions waiting for you', running: 'running after your «go»', actions: 'actions only you can do', unread: 'unread messages',
+    say: 'End every agent turn with this line, measured from the file:',
+    lineText: (l) => `${l.decisions} decisions open, ${l.running} running, ${l.actions} actions for you, ${l.inbox} unread`,
+    todo: 'To do', wip: 'In progress', stopped: 'Stopped', done: 'Done',
+    s_todo: 'to do', s_wip: 'in progress', s_waiting: 'waiting', s_blocked: 'blocked', s_deferred: 'deferred', s_done: 'done', s_dropped: 'dropped',
+    open: 'open', runningS: 'running', closed: 'closed', you: 'yours',
+    reco: 'Recommendation', go: 'Copy «go»', copied: 'Copied', doneBtn: 'Copy «done»',
+    decisionsH: 'Decisions', actionsH: 'Your actions', closedH: n => `${n} closed`, live: n => `${n} live`,
+    mismatch: 'Does not add up', mm: {
+      'wip-without-rows': c => `${c} is in progress but has no rows.`,
+      'all-rows-closed': c => `every row of ${c} is closed, but the card is still open.`,
+      'running-too-long': (c, r) => `${r} (${c}) has been running for more than a day with no close.`,
+    },
+    from: 'from', read: 'read', why: 'Why', modified: 'modified', nothing: 'Nothing here. Enjoy the quiet.',
+    generated: 'generated', version: 'version', ago: { m: 'min', h: 'h', d: 'd' }, titleHint: 'Click to change the title colours',
+  },
+  es: {
+    board: 'Tablero', pending: 'Pendientes', inbox: 'Buzón', docs: 'Documentos',
+    decisions: 'decisiones que te esperan', running: 'en ejecución tras tu «go»', actions: 'acciones que solo tú puedes hacer', unread: 'mensajes sin leer',
+    say: 'Cada turno de un agente termina con esta línea, medida del archivo:',
+    lineText: (l) => `${l.decisions} decisiones abiertas, ${l.running} en ejecución, ${l.actions} acciones tuyas, ${l.inbox} sin leer`,
+    todo: 'Por hacer', wip: 'En curso', stopped: 'Detenido', done: 'Terminado',
+    s_todo: 'por hacer', s_wip: 'en curso', s_waiting: 'esperando', s_blocked: 'bloqueado', s_deferred: 'postergado', s_done: 'terminado', s_dropped: 'descartado',
+    open: 'abierta', runningS: 'en ejecución', closed: 'cerrada', you: 'tuya',
+    reco: 'Recomendación', go: 'Copiar «go»', copied: 'Copiado', doneBtn: 'Copiar «hecho»',
+    decisionsH: 'Decisiones', actionsH: 'Tus acciones', closedH: n => `${n} cerradas`, live: n => `${n} vivas`,
+    mismatch: 'No cuadra', mm: {
+      'wip-without-rows': c => `${c} está en curso pero no tiene filas.`,
+      'all-rows-closed': c => `todas las filas de ${c} están cerradas, pero la tarjeta sigue abierta.`,
+      'running-too-long': (c, r) => `${r} (${c}) lleva más de un día en ejecución sin cierre.`,
+    },
+    from: 'de', read: 'leído', why: 'Por qué', modified: 'modificado', nothing: 'Nada por aquí. Disfruta la calma.',
+    generated: 'generado', version: 'versión', ago: { m: 'min', h: 'h', d: 'd' }, titleHint: 'Clic para cambiar los colores del título',
+  },
+};
+let LANG = store.get('panoptic-lang') || ((navigator.language || 'en').toLowerCase().startsWith('es') ? 'es' : 'en');
+if (!T[LANG]) LANG = 'en';
+const t = k => T[LANG][k] ?? T.en[k];
+
+/* ---------------------------------------------------------------- title colours: arc by default, a click rotates the style */
+const TITLE_STYLES = ['arc', 'stripes', 'plain'];
+function mountTitle(){
+  const w = $('.brand h1 .w');
+  w.innerHTML = [...w.textContent].map((ch, i) => `<span class="ch" aria-hidden="true" style="--i:${i}">${ch}</span>`).join('');
+  const saved = store.get('panoptic-title');
+  document.documentElement.dataset.title = TITLE_STYLES.includes(saved) ? saved : 'arc';
+  w.addEventListener('click', () => {
+    const next = TITLE_STYLES[(TITLE_STYLES.indexOf(document.documentElement.dataset.title) + 1) % TITLE_STYLES.length];
+    document.documentElement.dataset.title = next; store.set('panoptic-title', next);
+  });
+}
+
+/* ---------------------------------------------------------------- helpers */
+const parse = s => s ? new Date(s.length === 10 ? s + 'T00:00' : s.replace(' ', 'T')) : null;
+const NOW = parse(DATA.generated) || new Date();
+function age(s){
+  const d = parse(s); if (!d) return '';
+  const min = Math.max(0, Math.round((NOW - d) / 60000)), a = t('ago');
+  if (min < 60) return `${min} ${a.m}`;
+  if (min < 48 * 60) return `${Math.round(min / 60)} ${a.h}`;
+  return `${Math.round(min / 1440)} ${a.d}`;
+}
+const state = r => r.closed ? 'closed' : (r.running_since ? 'running' : 'open');
+const isDecision = r => B.decisions.includes(r);
+const allRows = () => [...B.decisions, ...B.actions];
+const cardTitle = id => (B.cards.find(c => c.id === id) || {}).title || id;
+const evidence = list => (list && list.length) ? `<span class="ev">${list.map(e => `<span>${esc(e)}</span>`).join('')}</span>` : '';
+const docLink = d => d ? `<a href="${esc(d.path)}">📄 ${esc(d.title)}</a>` : '';
+
+function rowHtml(r){
+  const st = state(r), dec = isDecision(r);
+  const label = st === 'open' ? (dec ? t('open') : t('you')) : st === 'running' ? t('runningS') : t('closed');
+  const notes = (r.notes || []).map(n => `<li><time>${esc(n.at)}</time>${esc(n.text)} ${evidence(n.evidence)}</li>`).join('');
+  const closed = r.closed ? `<li><time>${esc(r.closed.at)}</time><b>✓</b> ${esc(r.closed.text)} ${evidence(r.closed.evidence)}</li>` : '';
+  const answer = dec ? `${r.id}, go` : `${r.id}, done`;
+  return `<article class="row ${st} ${dec ? 'decision' : 'action'}" id="row-${esc(r.id)}">
+    <div class="h"><span class="id">${esc(r.id)}</span><span class="pill ${st === 'open' && !dec ? 'you' : st}">${label}</span>
+      <span class="pill">${esc(cardTitle(r.group))}</span><span class="age" title="${esc(r.since)}">${age(r.since)}</span></div>
+    <p class="q">${esc(r.question)}</p>
+    ${r.recommendation ? `<div class="reco"><b>${t('reco')}:</b> ${esc(r.recommendation)}</div>` : ''}
+    ${r.context ? `<p class="ctx">${esc(r.context)}</p>` : ''}
+    ${notes || closed ? `<ul class="notes">${notes}${closed}</ul>` : ''}
+    <div class="foot">${docLink(r.doc)}${st === 'open' ? `<button class="copy" data-copy="${esc(answer)}">${dec ? t('go') : t('doneBtn')}</button>` : ''}</div>
+  </article>`;
+}
+
+function section(title, rows){
+  const live = rows.filter(r => !r.closed), done = rows.filter(r => r.closed);
+  const order = r => state(r) === 'open' ? 0 : 1;
+  live.sort((a, b) => order(a) - order(b) || String(a.since).localeCompare(String(b.since)));
+  return `<h2 class="grp">${title} <span class="n">${t('live')(live.length)}</span></h2>
+    ${live.length ? `<div class="list">${live.map(rowHtml).join('')}</div>` : `<div class="empty">${t('nothing')}</div>`}
+    ${done.length ? `<details class="fold"><summary>${t('closedH')(done.length)}</summary><div class="list">${done.map(rowHtml).join('')}</div></details>` : ''}`;
+}
+
+function lineHtml(){
+  const l = DATA.line;
+  const tile = (cls, n, key, tab) => `<button class="stat ${cls}" data-go="${tab}"><b>${n}</b><span>${t(key)}</span></button>`;
+  return `<div class="line">${tile('hot', l.decisions, 'decisions', 'pending')}${tile('run', l.running, 'running', 'pending')}${tile('you', l.actions, 'actions', 'pending')}${tile('box', l.inbox, 'unread', 'inbox')}</div>
+    <p class="sayline">${t('say')} <code>${esc(t('lineText')(l))}</code></p>`;
+}
+
+function mismatchHtml(){
+  if (!DATA.mismatches.length) return '';
+  const items = DATA.mismatches.map(m => `<li>${esc(t('mm')[m.kind](cardTitle(m.card), m.row))}</li>`).join('');
+  return `<div class="warnbar" role="status"><span aria-hidden="true">⚠️</span><div><b>${t('mismatch')}</b><ul>${items}</ul></div></div>`;
+}
+
+/* ---------------------------------------------------------------- views */
+const VIEWS = {
+  board(){
+    const lanes = [['todo', ['todo']], ['wip', ['wip']], ['stopped', ['waiting', 'blocked', 'deferred']], ['done', ['done', 'dropped']]];
+    const flagged = new Set(DATA.mismatches.map(m => m.card));
+    const card = c => {
+      const rows = allRows().filter(r => r.group === c.id && !r.closed);
+      const li = rows.map(r => `<li><span class="pill ${state(r) === 'open' && !isDecision(r) ? 'you' : state(r)}">${state(r) === 'running' ? '▶' : isDecision(r) ? '?' : '!'}</span><a href="#row-${esc(r.id)}" data-row="${esc(r.id)}">${esc(r.id)}</a></li>`).join('');
+      return `<div class="card ${flagged.has(c.id) ? 'flag' : ''}"><span class="pill ${esc(c.status)}">${t('s_' + c.status)}</span>
+        <h4>${esc(c.title)}</h4>${c.note ? `<p>${esc(c.note)}</p>` : ''}${li ? `<ul class="rows">${li}</ul>` : ''}</div>`;
+    };
+    const lane = ([key, st]) => {
+      const cs = B.cards.filter(c => st.includes(c.status));
+      return `<section class="lane ${key}"><h3>${t(key)} <span class="n">${cs.length}</span></h3>${cs.map(card).join('')}</section>`;
+    };
+    return lineHtml() + mismatchHtml() + `<div class="kanban">${lanes.map(lane).join('')}</div>`;
+  },
+  pending(){
+    return lineHtml() + section(t('decisionsH'), B.decisions) + section(t('actionsH'), B.actions);
+  },
+  inbox(){
+    if (!B.inbox.length) return `<div class="empty" style="margin-top:18px">${t('nothing')}</div>`;
+    const msgs = [...B.inbox].sort((a, b) => (a.read ? 1 : 0) - (b.read ? 1 : 0) || String(b.date).localeCompare(String(a.date)));
+    return `<h2 class="grp">${t('inbox')} <span class="n">${DATA.line.inbox}</span></h2>` + msgs.map(m => `
+      <div class="msg ${m.read ? 'read' : 'unread'}"><div class="meta"><span>${t('from')} <b>${esc(m.from)}</b></span><span>${esc(m.date)}</span>
+      <span class="id">${esc(m.id)}</span>${m.read ? `<span>✓ ${t('read')}</span>` : ''}</div><p>${esc(m.text)}</p>${m.doc ? `<p>${docLink(m.doc)}</p>` : ''}</div>`).join('');
+  },
+  docs(){
+    const docs = B.docs || [];
+    if (!docs.length) return `<div class="empty" style="margin-top:18px">${t('nothing')}</div>`;
+    const unread = docs.filter(d => !d.read).length;
+    return `<h2 class="grp">${t('docs')} <span class="n">${unread}</span></h2><div class="list">` + docs.map(d => `
+      <article class="row ${d.read ? 'closed' : 'open action'}"><div class="doc"><div class="ic">≡</div><div>
+        <p class="q"><a href="${esc(d.path)}">${esc(d.title)}</a></p>
+        <p class="ctx"><b>${t('why')}:</b> ${esc(d.why)}</p>
+        <div class="foot"><span class="id">${esc(d.id)}</span><span>${t('modified')} ${esc(d.modified)}</span>${d.read ? `<span>✓ ${t('read')}</span>` : ''}</div>
+      </div></div></article>`).join('') + '</div>';
+  },
+};
+const COUNTS = { board: () => B.cards.filter(c => c.status === 'wip').length,
+  pending: () => DATA.line.decisions + DATA.line.actions, inbox: () => DATA.line.inbox, docs: () => (B.docs || []).filter(d => !d.read).length };
+
+let VIEW = (() => { try { return sessionStorage.getItem('panoptic-view'); } catch (e) { return null; } })();
+if (!VIEWS[VIEW]) VIEW = 'board';
+
+function render(){
+  document.documentElement.lang = LANG;
+  $('.brand h1 .w').title = t('titleHint');
+  $('#board-title').textContent = B.title;
+  $('#stamp').textContent = `${t('version')} ${B.version} · ${t('generated')} ${DATA.generated}`;
+  $('#foot-version').textContent = `${B.title} · v${B.version}`;
+  $('#tabs').innerHTML = Object.keys(VIEWS).map(v => `<button role="tab" data-view="${v}" aria-selected="${v === VIEW}">${t(v)}<span class="n">${COUNTS[v]()}</span></button>`).join('');
+  document.querySelectorAll('.lang button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === LANG));
+  $('#main').innerHTML = VIEWS[VIEW]();
+}
+function go(view, anchor){
+  VIEW = view; try { sessionStorage.setItem('panoptic-view', view); } catch (e) {}
+  render();
+  if (anchor) { const el = document.getElementById(anchor); if (el) el.scrollIntoView({ block: 'center' }); }
+  else window.scrollTo(0, 0);
+}
+
+document.addEventListener('click', e => {
+  const tab = e.target.closest('[data-view]'); if (tab) return go(tab.dataset.view);
+  const tile = e.target.closest('[data-go]'); if (tile) return go(tile.dataset.go);
+  const row = e.target.closest('[data-row]'); if (row) { e.preventDefault(); return go('pending', 'row-' + row.dataset.row); }
+  const lang = e.target.closest('[data-lang]'); if (lang) { LANG = lang.dataset.lang; store.set('panoptic-lang', LANG); return render(); }
+  const copy = e.target.closest('[data-copy]');
+  if (copy) {
+    const done = () => { copy.textContent = t('copied'); copy.classList.add('ok'); };
+    (navigator.clipboard ? navigator.clipboard.writeText(copy.dataset.copy) : Promise.reject()).then(done, done);
+  }
+});
+
+mountTitle();
+render();
+</script>
+</body>
+</html>

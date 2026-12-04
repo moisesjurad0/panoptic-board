@@ -1,0 +1,121 @@
+{
+  "title": "Lumen Labs · Orbit",
+  "version": 42,
+  "stamp": "2026-03-02 09:58",
+  "decisions": [
+    {
+      "id": "ORBIT-DB-INDEX",
+      "group": "ORBIT-API",
+      "since": "2026-03-01",
+      "question": "The forecast endpoint spends 80 % of its p95 in one query. Add a composite index on (station_id, observed_at) now, before Friday's release?",
+      "recommendation": "Yes: it is additive, the migration takes 40 s on a copy of staging, and rolling back is a DROP INDEX.",
+      "context": "Measured by the scout agent on staging: 1.9 s p95 before, 0.21 s with the index on a copy.",
+      "doc": { "title": "Query plan before and after", "path": "docs/orbit/query-plan.md" }
+    },
+    {
+      "id": "ORBIT-CACHE-TTL",
+      "group": "ORBIT-WEB",
+      "since": "2026-02-28",
+      "question": "Lower the CDN cache for the radar tiles from 10 minutes to 2?",
+      "recommendation": "Yes, but only for the radar path: users see a storm cell move 8 minutes late today.",
+      "running_since": "2026-03-02 08:40",
+      "notes": [
+        { "at": "2026-03-02 08:41", "text": "go: the builder agent is changing the edge rule for /radar/* only." }
+      ]
+    },
+    {
+      "id": "ORBIT-SDK-MAJOR",
+      "group": "ORBIT-MOBILE",
+      "since": "2026-02-26",
+      "question": "The maps SDK has a new major version. Upgrade now or after the spring release?",
+      "recommendation": "After the release: the upgrade touches 31 files and the release is in 9 days.",
+      "running_since": "2026-02-27 17:05",
+      "notes": [
+        { "at": "2026-02-27 17:05", "text": "go: open a tracking branch, do not merge before the release." }
+      ]
+    },
+    {
+      "id": "ORBIT-ALERTS-COPY",
+      "group": "ORBIT-WEB",
+      "since": "2026-02-24",
+      "question": "Rename «Severe weather» alerts to «Weather warnings» in the app?",
+      "recommendation": "Yes: the national service uses «warning», and support gets questions about the difference.",
+      "running_since": "2026-02-25 09:12",
+      "closed": {
+        "at": "2026-02-25 16:30",
+        "text": "Copy changed in the three locales and shipped behind the existing flag.",
+        "evidence": ["pr:118", "commit:7c1e9a4"]
+      }
+    }
+  ],
+  "actions": [
+    {
+      "id": "ORBIT-STORE-KEY",
+      "group": "ORBIT-MOBILE",
+      "since": "2026-03-01",
+      "question": "Upload the new signing key to the app store console: only an account owner can do it.",
+      "context": "The builder agent prepared the key and the checklist; nothing else is blocked on it until Thursday.",
+      "doc": { "title": "Signing key checklist", "path": "docs/orbit/signing-key.md" }
+    },
+    {
+      "id": "ORBIT-VENDOR-CALL",
+      "group": "ORBIT-API",
+      "since": "2026-02-27",
+      "question": "Ask the weather data vendor to raise our rate limit to 50 requests per second before the release."
+    },
+    {
+      "id": "ORBIT-READ-POSTMORTEM",
+      "group": "ORBIT-WEB",
+      "since": "2026-02-20",
+      "question": "Read and sign off the postmortem of the 18 February outage.",
+      "closed": { "at": "2026-02-21 11:00", "text": "Read and signed off.", "evidence": [] }
+    }
+  ],
+  "inbox": [
+    {
+      "id": "IN-2026-03-02-a",
+      "from": "scout",
+      "date": "2026-03-02",
+      "text": "Load test finished: the forecast API holds 1 200 requests per second with the new index; the bottleneck moves to the tile renderer.",
+      "doc": { "title": "Load test report", "path": "docs/orbit/load-test.md" }
+    },
+    {
+      "id": "IN-2026-03-01-a",
+      "from": "reviewer",
+      "date": "2026-03-01",
+      "text": "Reviewed the radar cache change: one comment about the header name, otherwise ready."
+    },
+    {
+      "id": "IN-2026-02-27-a",
+      "from": "builder",
+      "date": "2026-02-27",
+      "text": "Tracking branch for the maps SDK upgrade is open; 31 files changed, tests green.",
+      "read": "2026-02-27 18:00"
+    }
+  ],
+  "docs": [
+    {
+      "id": "DOC-RELEASE-PLAN",
+      "title": "Spring release plan",
+      "path": "docs/orbit/release-plan.md",
+      "why": "Dates, owners and the go/no-go checklist for Friday.",
+      "modified": "2026-03-01 19:20"
+    },
+    {
+      "id": "DOC-QUERY-PLAN",
+      "title": "Query plan before and after",
+      "path": "docs/orbit/query-plan.md",
+      "why": "The evidence behind ORBIT-DB-INDEX.",
+      "modified": "2026-03-01 15:02",
+      "read": "2026-03-01 16:00"
+    }
+  ],
+  "cards": [
+    { "id": "ORBIT-API", "title": "Forecast API", "status": "wip", "note": "Index decision open; vendor rate limit pending.", "updated": "2026-03-02 09:30" },
+    { "id": "ORBIT-WEB", "title": "Web app", "status": "wip", "note": "Radar cache change running.", "updated": "2026-03-02 08:41" },
+    { "id": "ORBIT-MOBILE", "title": "Mobile apps", "status": "waiting", "note": "Waiting for the store review of build 4.2.", "updated": "2026-03-01 12:00" },
+    { "id": "ORBIT-DOCS", "title": "Public docs refresh", "status": "todo", "note": "Starts after the release.", "updated": "2026-02-26 10:00" },
+    { "id": "ORBIT-ONBOARDING", "title": "New onboarding flow", "status": "done", "note": "Shipped on 24 February.", "updated": "2026-02-24 17:00" },
+    { "id": "ORBIT-LEGACY-PUSH", "title": "Legacy push service", "status": "dropped", "note": "Replaced by the platform notifications.", "updated": "2026-02-18 10:00" }
+  ]
+}
