@@ -1,0 +1,27 @@
+name: Bug report
+description: A command or the page does not behave as documented
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you got.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: panoptic-board version
+      description: Output of `panoptic-board --version`
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Commands you ran. A minimal board.json helps; remove anything private.
+  - type: input
+    id: env
+    attributes:
+      label: Python version, OS and browser

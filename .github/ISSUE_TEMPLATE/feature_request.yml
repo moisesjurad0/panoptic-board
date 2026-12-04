@@ -1,0 +1,16 @@
+name: Feature or rule proposal
+description: Propose a feature or a new rule for the loop
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What went wrong in real use? Rules here come from real failures.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: The proposal
+      description: What should change, and how would you know it was violated?
