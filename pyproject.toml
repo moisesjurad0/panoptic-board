@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "panoptic-board"
+version = "0.1.0"
+description = "One page that tells you what is waiting for you, what is waiting for someone else, and what is running while you look away."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Moisés Jurado" }]
+requires-python = ">=3.10"
+dependencies = []
+keywords = ["ai-agents", "dashboard", "human-in-the-loop", "kanban", "decisions"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Operating System :: OS Independent",
+  "Environment :: Console",
+]
+
+[project.scripts]
+panoptic-board = "panoptic_board.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+panoptic_board = ["template.html", "sample-board.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
