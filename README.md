@@ -14,7 +14,9 @@ What is waiting for *you*, what is waiting for someone else, and what is running
 
 English | [Español](README.es.md)
 
-<img src="docs/screenshot-board.png" alt="The board view of the sample data: four counters, a «does not add up» warning and a kanban of cards" width="100%">
+<a href="docs/screenshot-board.png"><img src="docs/screenshot-board.png" alt="The kanban of the sample data: four counters, a «does not add up» warning and four columns of cards, with typed blockers and icon filters" width="100%"></a>
+
+<sub>Every screenshot here is the bundled sample: a made-up weather app. Click one to see it full size.</sub>
 
 </div>
 
@@ -64,6 +66,118 @@ open board.html                   # macOS; use xdg-open on Linux
 
 Start your own with `panoptic-board init --title "My team"`.
 
+## A tour of the page
+
+Nine views, one file. Every one of them is drawn from the same `board.json`.
+
+### Kanban: what each card is really waiting for
+
+<a href="docs/screenshot-board-dark.png"><img src="docs/screenshot-board-dark.png" alt="The kanban in dark mode: WIP cards split into «waiting on you» and «under way», stopped cards tinted by what holds them" width="100%"></a>
+
+- **Four columns:** To-do, WIP, Stopped, Done. A card folds to two lines; click the arrow (or the column
+  title) to unfold it and see its rows.
+- **WIP is split in two:** 🙋 *waiting on you* (it has an open decision or action) and ▶️ *under way*.
+  A card that waits for **you** never hides in «Stopped».
+- **A stopped card says what holds it:** 👤 someone else, 🧰 a tool or quota, 🛠️ pending development,
+  🔗 another card, ❓ nobody said, 🔴 deferred. Each has its tint and its icon filter above the column.
+- **Drag a card** to another column, or move it from its drawer. The move becomes a line
+  (`ORBIT-API, status blocked`) in the reply bar; nothing is written until an agent runs it.
+- ★ is the card's score: what waits on you weighs most. Sort by it, or by the latest change.
+
+### Pending: answer in the row, send it from the row
+
+<a href="docs/screenshot-pending.png"><img src="docs/screenshot-pending.png" alt="The pending view: two decisions with recommendations and three actions, each with its answer buttons, and the list of rows in progress" width="100%"></a>
+
+- Each row has its own answer: **Your reco / Other / Skip** for a decision, **Done / Comment / Skip**
+  for an action, plus a free text. A question typed there is a question, not a «go».
+- **In progress** shows only what really moves: a live agent on it, or activity in the last two hours.
+  The rest folds under what it is: *waiting on third parties*, *not started*, *quiet*.
+- The **reply bar** collects every drafted answer as `ID, answer` lines: copy them into your chat, or
+  send them (below).
+
+### Send without leaving the page
+
+```bash
+panoptic-board serve          # prints http://127.0.0.1:<port>/<secret>/
+```
+
+Opened through `serve`, every row gets a **Send** button and the bar gets **Send all**. A sent row shows
+*Sending… → Sent → Received* and then slides into «In progress». The page also redraws by itself when
+the board file changes, in place: no reload, no flicker, and never while you are typing.
+
+The server is deliberately dull. It listens on `127.0.0.1` only, under a secret path kept in an
+owner-only file. It **runs nothing and approves nothing**: its one write is a line in
+`board.answers.jsonl`, the tray. Your agent (or a hook) reads the tray and decides what each line means:
+
+```bash
+panoptic-board tray list                      # msg_id <TAB> ID, answer
+panoptic-board tray deliver --all --by builder   # marks them read: the page shows «Received»
+```
+
+Without `serve` the page is the same static file, and the buttons copy the line instead.
+
+### Inbox, outbox and bookmarks
+
+<a href="docs/screenshot-inbox.png"><img src="docs/screenshot-inbox.png" alt="The inbox: unread messages with an «Important» bookmark and a «Go to the message» button, and the outbox with a drafted email to copy" width="100%"></a>
+
+- **Inbox:** what the agents left for you. ⭐ bookmarks the ones that matter; «Go to the message» opens
+  the chat at that exact message.
+- **Outbox:** messages only you can send (an email to a vendor, a note to a channel). The agent drafts,
+  you copy it out and say *I sent it*, *I changed it* or *Drop it*.
+
+### Agents: only who is alive
+
+<a href="docs/screenshot-agents.png"><img src="docs/screenshot-agents.png" alt="The agents view: three tiles (working, waiting, idle), agents grouped by the row they work on, each with a ring that shows its step" width="100%"></a>
+
+Working, waiting for something they launched, or idle with their context. Closed and failed agents fold
+away. Each agent reports **where it is on the steps it was given** (`2/5`), never a percentage, and is
+grouped under the row it works on. A timeline shows today.
+
+### Progress, briefs, chats, library, health
+
+<p align="center">
+  <a href="docs/screenshot-progress.png"><img src="docs/screenshot-progress.png" alt="Progress by front: numbered stages with who holds each one" width="49%"></a>
+  <a href="docs/screenshot-briefs.png"><img src="docs/screenshot-briefs.png" alt="Open briefs: urgency, problem, recommendation and options" width="49%"></a>
+  <a href="docs/screenshot-chats.png"><img src="docs/screenshot-chats.png" alt="Chats by day with bookmarks" width="49%"></a>
+  <a href="docs/screenshot-health.png"><img src="docs/screenshot-health.png" alt="Health: findings by severity, each with the command that shows it" width="49%"></a>
+</p>
+
+- **Progress:** a front is a piece of work told as numbered stages; each stage is done, to do, 🙋 yours
+  or 👤 a third party's.
+- **Briefs:** the long form of a decision. A brief without a problem or without a recommendation is
+  refused.
+- **Chats:** what was said, by day, with bookmarks, so yesterday's «go» is one click away.
+- **Library:** what the agents wrote for you to read, grouped by card.
+- **Health:** what your checkers already found (new first, known folded), the command that shows each
+  finding, and an inventory of the hooks and scheduled jobs around the board. The page runs no check.
+
+### Usage: which parts of the board you actually use
+
+<a href="docs/screenshot-usage.png"><img src="docs/screenshot-usage.png" alt="The usage panel: time per tab, a weekday by hour heatmap, the most used controls and a click heat overlay on the page" width="100%"></a>
+
+The **Usage** button counts clicks per control, time per tab, a weekday × hour heatmap and where on the
+page you click. It keeps **names of controls, seconds and positions, never a text**, and it lives in
+your browser's `localStorage`: nothing is sent anywhere. Add `?demo` to the address to preview it with
+synthetic numbers.
+
+### And the small things
+
+- **One self-contained HTML file.** No network, no build step. Open it, mail it, put it on any static
+  host. `serve` is optional.
+- **Follows your system theme**, light or dark. There is no toggle on purpose.
+- **Works at phone width**; on a wide screen the tabs that do not fit move into «More».
+- **English and Spanish** interface; rows stay in the language they were written in.
+- **Search** filters cards, rows, messages and documents on every view.
+- **No flash on load:** the tab bar and the title style are settled before the first paint.
+- **«Does not add up»:** a card in progress with no rows, a card whose rows are all closed, or a
+  decision running for more than a day is flagged on top.
+- The title is in colour. Click it to rotate the style (arc, stripes, plain).
+
+<p align="center">
+  <a href="docs/screenshot-pending-dark.png"><img src="docs/screenshot-pending-dark.png" alt="The pending view in dark mode" width="70%"></a>
+  <a href="docs/screenshot-phone.png"><img src="docs/screenshot-phone.png" alt="The kanban at phone width" width="26%"></a>
+</p>
+
 ## Commands
 
 | Command | What it does |
@@ -73,38 +187,31 @@ Start your own with `panoptic-board init --title "My team"`.
 | `go API-INDEX` | You said «go»: the decision is running, not closed |
 | `note API-INDEX --text "…" [--evidence run:1187]` | Append progress to a row |
 | `close API-INDEX --text "…" --evidence pr:42` | Close with evidence (`commit:`, `pr:`, `run:`, `issue:` or a link) |
-| `card set API --status wip [--title "…"] [--note "…"]` | Cards group rows by topic: `todo`, `wip`, `waiting`, `blocked`, `deferred`, `done`, `dropped` |
-| `inbox read ID` · `docs read ID` | Mark a message or a document as read |
+| `card set API --status wip [--title "…"] [--note "…"] [--icon 🛰️] [--priority high]` | Cards group rows by topic: `todo`, `wip`, `waiting`, `blocked`, `deferred`, `done`, `dropped` |
+| `card set API --status blocked --blocked-by person --blocker "the vendor"` | Say what holds a stopped card: `person`, `tool`, `dev` or `card` |
+| `inbox read ID` · `inbox star ID` · `docs read ID` | Mark as read, or bookmark a message |
+| `outbox add ID --to "…" --text "…"` · `outbox set ID --status sent` | A message only you can send: `draft`, `scheduled`, `sent`, `dropped` |
+| `progress add ID --title "…"` · `progress stage ID --text "…" --status todo` · `progress stage ID --n 2 --status done` | Fronts and their stages: `todo`, `done`, `yours`, `third` |
+| `brief add ID --title "…" --urgency high --problem "…" --recommendation "…" [--option "…"]` · `brief close ID --text "…"` | The long form of a decision |
+| `agent set ID --title "…" --state working --row API-INDEX --steps-done 2 --steps-total 5 --last-step "…"` · `agent drop ID` | What an agent reports about itself |
+| `health set ID --severity high --title "…" [--command "…"] [--known]` · `health clear ID` | A finding of one of your checkers |
+| `chat add --who you --text "…"` · `chat star C-3` | Keep what was said |
+| `tray list` · `tray deliver --all` | The answers the page sent |
 | `line` | Print the board line: `1 decisions open, 2 running, 2 actions for you, 2 unread` |
 | `build [--out site/index.html]` | Render the page |
+| `serve [--port N]` | Serve the page on 127.0.0.1 so its «Send» buttons work |
 
 Global options: `--board PATH` (default `./board.json`) and `--git`, which commits the board file
 **and only it** after each write. Git is off by default.
 
 ### One write path
 
-Every write takes a lock, applies one change, bumps the version, **proves that no other row moved**
+Every write takes a lock, applies one change, bumps the version, **proves that nothing else moved**
 and replaces the file atomically. If a rule fails, the file is left byte-for-byte untouched and the
 command exits with code `2` and a message that says why. Point your agents at the CLI instead of
 letting them edit the JSON, and the board stays trustworthy.
 
-Add `board.json.lock` to your `.gitignore`.
-
-## The page
-
-- **One self-contained HTML file.** No server, no network, no build step. Open it, mail it, put it on
-  any static host.
-- **Follows your system theme**, light or dark. There is no toggle on purpose.
-- **Works at phone width.**
-- **English and Spanish** interface; rows stay in the language they were written in.
-- **«Does not add up»:** a card in progress with no rows, a card whose rows are all closed, or a
-  decision running for more than a day is flagged on top.
-- The title is in colour. Click it to rotate the style (arc, stripes, plain).
-
-<p align="center">
-  <img src="docs/screenshot-pending-dark.png" alt="The pending view in dark mode: decisions with recommendations and actions" width="70%">
-  <img src="docs/screenshot-phone.png" alt="The pending view at phone width" width="26%">
-</p>
+Add `board.json.lock`, `board.answers.jsonl` and `board.server.json` to your `.gitignore`.
 
 ## Using it with agents
 
@@ -123,14 +230,17 @@ honest.
 
 ## Data format
 
-`board.json` is plain JSON with five lists: `decisions`, `actions`, `inbox`, `docs` and `cards`, plus
-`title`, `version` and `stamp`. See the bundled sample:
-[`src/panoptic_board/sample-board.json`](src/panoptic_board/sample-board.json).
+`board.json` is plain JSON: `title`, `version`, `stamp` and one list per section. The loop lives in
+`decisions`, `actions` and `cards`; around it, `inbox`, `outbox`, `docs`, `progress`, `briefs`,
+`agents`, `health`, `inventory` and `chats`. Every list is optional: a board from v0.1 opens as it is.
+See the bundled sample: [`src/panoptic_board/sample-board.json`](src/panoptic_board/sample-board.json).
 
-## Scope of v0.1
+## Scope
 
-In: the page template, the generator, the CLI and a fictitious sample. Not yet: hooks for specific
-agent runtimes, a chat history view and agent health views. See the [changelog](CHANGELOG.md).
+In: the page with its nine views, the generator, the CLI, the local send server and a fictitious
+sample. Not in: hooks for a specific agent runtime. The board only stores what your agents and
+checkers write through the CLI; how they call it (a hook, a cron job, a line in their instructions) is
+yours to wire. See the [changelog](CHANGELOG.md).
 
 ## Contributing
 

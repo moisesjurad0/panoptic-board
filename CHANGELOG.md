@@ -5,6 +5,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-06
+
+### Added
+- Kanban: cards fold to two lines; WIP is split into «waiting on you» and «under way»; a stopped card names what holds it (`person`, `tool`, `dev`, `card`) with its own tint; icon filters per column; drag a card to draft a move; a drawer with everything that hangs from a card; a score and a sort.
+- Pending: answer buttons and a free text in every row, a reply bar that collects `ID, answer` lines, «In progress» limited to what really moves, the rest folded by kind, and an archive.
+- `panoptic-board serve`: a loopback-only server under a secret path that serves the page fresh and takes answers into a tray (`board.answers.jsonl`). Per-row «Send» with a sending → sent → received animation, «Send all», and an in-place redraw when the board file changes. `tray list` and `tray deliver` for the reading side.
+- New views and their sections in `board.json`: outbox, chats with bookmarks, agents (alive only, grouped by row, with a step ring and a timeline), progress by front, briefs, a library grouped by card, health with an inventory.
+- CLI: `card set --icon --priority --blocked-by --blocker`, `inbox star|unstar`, `outbox add|set`, `progress add|stage`, `brief add|close`, `agent set|drop`, `health set|clear`, `chat add|star|unstar`, `tray list|deliver`, `serve`.
+- Usage telemetry kept in the browser only: clicks per control, time per tab, a weekday × hour heatmap and a click heat overlay. Names of controls and positions, never a text; nothing is sent.
+- Header search on every view, priority+ tabs with «More», and a boot that settles the tab bar and the title style before the first paint.
+- A larger fictitious sample that shows every state, and larger screenshots.
+
+### Changed
+- A card now records `status_since`, the moment it entered its current status.
+
 ## [0.1.0] - 2026-12-04
 
 ### Added
@@ -15,5 +30,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Single-file HTML page: system light/dark theme, phone layout, English and Spanish interface, colour title, lighthouse icon.
 - Fictitious sample board, tests, English and Spanish READMEs, community files and CI.
 
-[Unreleased]: https://github.com/moisesjurad0/panoptic-board/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/moisesjurad0/panoptic-board/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/moisesjurad0/panoptic-board/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/moisesjurad0/panoptic-board/releases/tag/v0.1.0
