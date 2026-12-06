@@ -27,15 +27,26 @@ def _json_for_script(value) -> str:
     return text
 
 
-def render(board: dict, now: str, template: str | None = None) -> str:
+def payload(board: dict, now: str, server: bool = False) -> dict:
+    """What the page draws: the board plus everything measured from it. ``server`` tells the page it can send."""
     model.validate(board)
-    payload = {
+    return {
         "board": board,
         "line": model.board_line(board),
+        "counts": model.counts(board),
+        "cards": {c["id"]: {"sub": model.subclass(board, c), "score": model.card_score(board, c)} for c in board.get("cards", [])},
         "mismatches": model.mismatches(board, now),
         "generated": now,
+        "server": server,
     }
+
+
+def render(board: dict, now: str, template: str | None = None, server: bool = False) -> str:
     page = template if template is not None else _resource("template.html")
+    return _fill(page, board, payload(board, now, server))
+
+
+def _fill(page: str, board: dict, payload: dict) -> str:
     return (page.replace("{{TITLE}}", html.escape(board.get("title") or "Board"))
                 .replace("{{DATA}}", _json_for_script(payload)))
 

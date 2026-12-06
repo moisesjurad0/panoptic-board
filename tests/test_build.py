@@ -94,3 +94,49 @@ def test_the_bundled_sample_is_a_valid_board():
     sample = build.sample_board()
     model.validate(sample)
     assert sample["decisions"] and sample["actions"] and sample["inbox"] and sample["cards"] and sample["docs"]
+
+
+# ------------------------------------------------------------------ the full board
+def test_render_embeds_the_card_classes_scores_and_badge_counts(board):
+    data = embedded(build.render(board, NOW))
+    assert data["cards"]["ORBIT-API"] == {"sub": "yours", "score": 6}
+    assert data["counts"] == model.counts(board)
+    assert data["server"] is False
+
+
+def test_render_for_the_server_says_so(board):
+    assert embedded(build.render(board, NOW, server=True))["server"] is True
+
+
+def test_the_page_has_every_view(board):
+    html = build.render(board, NOW)
+    for view in ("board", "pending", "inbox", "chats", "agents", "progress", "briefs", "library", "health"):
+        assert f"{view}()" in html or f"{view}(){{" in html, view
+
+
+def test_the_usage_telemetry_never_leaves_the_browser(board):
+    html = build.render(board, NOW)
+    assert "panoptic-usage" in html
+    assert "sendBeacon" not in html and "XMLHttpRequest" not in html
+    assert not re.search(r"fetch\(\s*['\"]https?:", html)
+
+
+def test_the_page_does_not_flash_while_it_boots(board):
+    html = build.render(board, NOW)
+    assert "data-boot" in html and "html[data-boot]" in html
+
+
+def test_the_sample_shows_every_section_and_every_card_class():
+    sample = build.sample_board()
+    for section in ("outbox", "progress", "briefs", "agents", "health", "chats", "inventory"):
+        assert sample[section], section
+    classes = {model.subclass(sample, c) for c in sample["cards"]}
+    assert {"todo", "yours", "running", "person", "tool", "dev", "card", "deferred", "done", "dropped"} <= classes
+    assert {a["state"] for a in sample["agents"]} >= {"working", "waiting", "idle"}
+
+
+def test_the_sample_is_fictitious():
+    text = json.dumps(build.sample_board(), ensure_ascii=False)
+    assert not re.search(r"[\w.+-]+@(?!example\.(com|org|net))[\w-]+\.\w+", text), "only example.* mail domains"
+    assert not re.search(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", text), "no GUIDs"
+    assert not re.search(r"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b", text), "no IP addresses"

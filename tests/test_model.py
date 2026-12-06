@@ -129,7 +129,8 @@ def test_inbox_read_marks_only_that_message(board):
 def test_card_set_creates_and_moves_a_card(board):
     model.set_card(board, "ORBIT-API", "wip", NOW, title="Orbit API", note="Two rows open.")
     card = model.find_card(board, "ORBIT-API")
-    assert card == {"id": "ORBIT-API", "title": "Orbit API", "status": "wip", "note": "Two rows open.", "updated": NOW}
+    assert card == {"id": "ORBIT-API", "title": "Orbit API", "status": "wip", "note": "Two rows open.", "status_since": NOW,
+                    "updated": NOW}
     model.set_card(board, "ORBIT-API", "done", NOW)
     assert model.find_card(board, "ORBIT-API")["status"] == "done"
 

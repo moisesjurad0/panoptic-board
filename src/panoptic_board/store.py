@@ -14,7 +14,7 @@ import tempfile
 from pathlib import Path
 from typing import Callable
 
-from .model import BoardError, validate
+from .model import SECTIONS, BoardError, validate
 
 try:  # POSIX advisory lock; on other systems the write is still atomic
     import fcntl
@@ -67,7 +67,7 @@ def save(path, board: dict, now: str) -> None:
 def snapshot(board: dict) -> dict[str, str]:
     """A fingerprint of every identifiable item, keyed by section and id."""
     out = {}
-    for section in ("decisions", "actions", "inbox", "docs", "cards"):
+    for section in SECTIONS:
         for item in board.get(section, []):
             blob = json.dumps(item, sort_keys=True, ensure_ascii=False).encode()
             out[f"{section}/{item.get('id')}"] = hashlib.sha256(blob).hexdigest()

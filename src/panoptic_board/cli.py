@@ -6,7 +6,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from . import __version__, build, model, store
+from . import __version__, build, model, server, store, tray
 from .model import BoardError
 
 DEFAULT_BOARD = "board.json"
@@ -56,10 +56,93 @@ def _parser() -> argparse.ArgumentParser:
     cs.add_argument("--status", required=True, choices=model.STATUSES)
     cs.add_argument("--title", default=None)
     cs.add_argument("--note", default=None)
+    cs.add_argument("--icon", default=None, help="an emoji shown next to the title")
+    cs.add_argument("--priority", default=None, choices=model.PRIORITIES)
+    cs.add_argument("--blocked-by", default=None, choices=model.BLOCKERS, help="what holds a stopped card")
+    cs.add_argument("--blocker", default="", help="who or what exactly (for --blocked-by card: that card's id)")
 
     for name in ("inbox", "docs"):
         r = sub.add_parser(name, help=f"mark a {name} item as read").add_subparsers(dest="sub", required=True)
         r.add_parser("read").add_argument("id")
+        if name == "inbox":
+            r.add_parser("star", help="bookmark a message").add_argument("id")
+            r.add_parser("unstar").add_argument("id")
+
+    ob = sub.add_parser("outbox", help="messages the human sends by hand").add_subparsers(dest="sub", required=True)
+    oa = ob.add_parser("add", help="draft a message")
+    oa.add_argument("id")
+    oa.add_argument("--to", required=True)
+    oa.add_argument("--text", required=True)
+    oa.add_argument("--channel", default="")
+    os_ = ob.add_parser("set", help="record what happened to it")
+    os_.add_argument("id")
+    os_.add_argument("--status", required=True, choices=model.OUTBOX)
+
+    pg = sub.add_parser("progress", help="fronts told as numbered stages").add_subparsers(dest="sub", required=True)
+    pa = pg.add_parser("add", help="open a front")
+    pa.add_argument("id")
+    pa.add_argument("--title", required=True)
+    pa.add_argument("--card", default="")
+    ps = pg.add_parser("stage", help="append a stage, or change stage --n")
+    ps.add_argument("id")
+    ps.add_argument("--status", required=True, choices=model.STAGES)
+    ps.add_argument("--text", default=None)
+    ps.add_argument("--n", type=int, default=None)
+    ps.add_argument("--owner", default=None)
+
+    br = sub.add_parser("brief", help="the long form of a decision").add_subparsers(dest="sub", required=True)
+    ba = br.add_parser("add")
+    ba.add_argument("id")
+    ba.add_argument("--title", required=True)
+    ba.add_argument("--urgency", required=True, choices=model.URGENCIES)
+    ba.add_argument("--problem", required=True)
+    ba.add_argument("--recommendation", required=True)
+    ba.add_argument("--option", action="append", default=[])
+    ba.add_argument("--doc-title", default="")
+    ba.add_argument("--doc-path", default="")
+    bc = br.add_parser("close")
+    bc.add_argument("id")
+    bc.add_argument("--text", required=True)
+
+    ag = sub.add_parser("agent", help="what an agent reports about itself").add_subparsers(dest="sub", required=True)
+    aa = ag.add_parser("set", help="create or update an agent")
+    aa.add_argument("id")
+    aa.add_argument("--title", default=None)
+    aa.add_argument("--state", default=None, choices=model.AGENT_STATES)
+    aa.add_argument("--row", default=None, help="the decision or action it works on")
+    aa.add_argument("--model", default=None)
+    aa.add_argument("--steps-done", type=int, default=None)
+    aa.add_argument("--steps-total", type=int, default=None)
+    aa.add_argument("--last-step", default=None)
+    ag.add_parser("drop").add_argument("id")
+
+    he = sub.add_parser("health", help="what your checkers found").add_subparsers(dest="sub", required=True)
+    hs = he.add_parser("set", help="record or refresh a finding")
+    hs.add_argument("id")
+    hs.add_argument("--severity", required=True, choices=model.SEVERITIES)
+    hs.add_argument("--title", required=True)
+    hs.add_argument("--source", default=None)
+    hs.add_argument("--command", default=None, help="the command that shows it")
+    hs.add_argument("--detail", default=None)
+    hs.add_argument("--known", action="store_true", default=None, help="someone already owns it")
+    he.add_parser("clear").add_argument("id")
+
+    ch = sub.add_parser("chat", help="what was said, kept by day").add_subparsers(dest="sub", required=True)
+    ca = ch.add_parser("add")
+    ca.add_argument("--who", required=True, choices=model.SPEAKERS)
+    ca.add_argument("--text", required=True)
+    ch.add_parser("star", help="bookmark a message").add_argument("id")
+    ch.add_parser("unstar").add_argument("id")
+
+    tr = sub.add_parser("tray", help="the answers the page sent through `serve`").add_subparsers(dest="sub", required=True)
+    tr.add_parser("list", help="print the queued answers as «msg_id<TAB>ID, text»")
+    td = tr.add_parser("deliver", help="mark answers as read by an agent")
+    td.add_argument("msg_id", nargs="*")
+    td.add_argument("--all", action="store_true")
+    td.add_argument("--by", default="", help="who read them")
+
+    sv = sub.add_parser("serve", help="serve the page on 127.0.0.1 so its «Send» buttons work")
+    sv.add_argument("--port", type=int, default=None)
 
     sub.add_parser("line", help="print the board line: what waits on whom, measured from the file")
 
@@ -110,9 +193,59 @@ def _run(args) -> int:
     if args.cmd == "close":
         return _write(args, lambda b: model.close(b, args.id, args.text, now, args.evidence), args.id, f"chore(board): close {args.id}")
     if args.cmd == "card":
-        return _write(args, lambda b: model.set_card(b, args.id, args.status, now, title=args.title, note=args.note),
+        blocker = {"kind": args.blocked_by, "by": args.blocker} if args.blocked_by else None
+        return _write(args, lambda b: model.set_card(b, args.id, args.status, now, title=args.title, note=args.note,
+                                                     icon=args.icon, priority=args.priority, blocker=blocker),
                       args.id, f"chore(board): card {args.id} {args.status}",
                       added=not model.find_card(store.load(path), args.id))
+    if args.cmd == "serve":  # pragma: no cover - a blocking loop
+        store.load(path)
+        server.serve(path, args.port)
+        return 0
+    if args.cmd == "tray":
+        answers = tray.path_for(path)
+        if args.sub == "list":
+            for q in tray.queued(answers):
+                print(f"{q['msg_id']}\t{q['row']}, {q['text']}")
+            return 0
+        ids = [q["msg_id"] for q in tray.queued(answers)] if args.all else args.msg_id
+        print(f"{len(tray.mark_delivered(answers, ids, now, by=args.by))} delivered")
+        return 0
+    if args.sub in ("star", "unstar"):
+        section = "chats" if args.cmd == "chat" else args.cmd
+        return _write(args, lambda b: model.star(b, section, args.id, args.sub == "star"), args.id, f"chore(board): {args.sub} {args.id}")
+    if args.cmd == "outbox":
+        if args.sub == "add":
+            return _write(args, lambda b: model.add_outbox(b, args.id, args.to, args.text, now, channel=args.channel),
+                          args.id, f"chore(board): outbox add {args.id}", added=True)
+        return _write(args, lambda b: model.set_outbox(b, args.id, args.status, now), args.id, f"chore(board): outbox {args.id} {args.status}")
+    if args.cmd == "progress":
+        if args.sub == "add":
+            return _write(args, lambda b: model.add_front(b, args.id, args.title, now, card=args.card),
+                          args.id, f"chore(board): progress add {args.id}", added=True)
+        return _write(args, lambda b: model.set_stage(b, args.id, args.status, now, text=args.text, n=args.n, owner=args.owner),
+                      args.id, f"chore(board): progress stage {args.id}")
+    if args.cmd == "brief":
+        if args.sub == "add":
+            doc = {"title": args.doc_title, "path": args.doc_path} if args.doc_path else None
+            return _write(args, lambda b: model.add_brief(b, args.id, args.title, args.urgency, args.problem, args.recommendation,
+                                                          today, options=args.option, doc=doc),
+                          args.id, f"chore(board): brief add {args.id}", added=True)
+        return _write(args, lambda b: model.close_brief(b, args.id, args.text, now), args.id, f"chore(board): brief close {args.id}")
+    if args.cmd in ("agent", "health") and args.sub in ("drop", "clear"):
+        section = "agents" if args.cmd == "agent" else "health"
+        return _write(args, lambda b: model.drop(b, section, args.id), args.id, f"chore(board): {args.cmd} {args.sub} {args.id}")
+    if args.cmd == "agent":
+        return _write(args, lambda b: model.set_agent(b, args.id, now, title=args.title, state=args.state, row=args.row, model=args.model,
+                                                      steps_done=args.steps_done, steps_total=args.steps_total, last_step=args.last_step),
+                      args.id, f"chore(board): agent {args.id}")
+    if args.cmd == "health":
+        return _write(args, lambda b: model.set_health(b, args.id, args.severity, args.title, now, source=args.source,
+                                                       command=args.command, known=args.known, detail=args.detail),
+                      args.id, f"chore(board): health {args.id}")
+    if args.cmd == "chat":
+        cid = model.next_chat_id(store.load(path))      # if another writer takes it first, the write is refused, not misfiled
+        return _write(args, lambda b: model.add_chat(b, args.who, args.text, now), cid, f"chore(board): chat add {cid}", added=True)
     if args.cmd in ("inbox", "docs"):
         return _write(args, lambda b: model.mark_read(b, args.cmd, args.id, now), args.id, f"chore(board): read {args.id}")
     raise BoardError(f"unknown command {args.cmd}")  # pragma: no cover

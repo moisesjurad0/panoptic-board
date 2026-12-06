@@ -121,10 +121,112 @@ def test_version_flag(capsys):
     with pytest.raises(SystemExit) as exc:
         cli.main(["--version"])
     assert exc.value.code == 0
-    assert "panoptic-board 0.1.0" in capsys.readouterr().out
+    assert "panoptic-board 0.2.0" in capsys.readouterr().out
 
 
 def test_shift_dates_moves_dates_and_leaves_other_text_alone():
     value = {"a": "2026-03-02", "b": "2026-03-02 10:00", "c": ["2026-02-28"], "d": "2026-03-02 is a date", "e": 3}
     assert build.shift_dates(value, 2) == {"a": "2026-03-04", "b": "2026-03-04 10:00", "c": ["2026-03-02"],
                                            "d": "2026-03-02 is a date", "e": 3}
+
+
+# ------------------------------------------------------------------ the sections around the loop
+@pytest.fixture
+def sample(tmp_path, capsys):
+    p = tmp_path / "board.json"
+    b = ["--board", str(p), *NOW]
+    assert run(capsys, *b, "init", "--sample")[0] == 0
+    return p, b
+
+
+def test_card_set_takes_an_icon_a_priority_and_a_typed_blocker(sample, capsys):
+    p, b = sample
+    assert run(capsys, *b, "card", "set", "ORBIT-API", "--status", "blocked", "--icon", "🛰️", "--priority", "high",
+               "--blocked-by", "person", "--blocker", "the data vendor")[0] == 0
+    card = model.find_card(store.load(p), "ORBIT-API")
+    assert card["blocker"] == {"kind": "person", "by": "the data vendor"} and card["icon"] == "🛰️"
+
+
+def test_a_blocker_on_a_moving_card_fails_and_writes_nothing(sample, capsys):
+    p, b = sample
+    before = p.read_bytes()
+    code, _, err = run(capsys, *b, "card", "set", "ORBIT-API", "--status", "wip", "--blocked-by", "tool", "--blocker", "CI")
+    assert code == 2 and "stopped" in err and p.read_bytes() == before
+
+
+def test_inbox_star_and_unstar(sample, capsys):
+    p, b = sample
+    assert run(capsys, *b, "inbox", "star", "IN-2026-03-01-a")[0] == 0
+    assert model.find_in(store.load(p), "inbox", "IN-2026-03-01-a")["star"] is True
+    assert run(capsys, *b, "inbox", "unstar", "IN-2026-03-01-a")[0] == 0
+    assert "star" not in model.find_in(store.load(p), "inbox", "IN-2026-03-01-a")
+
+
+def test_outbox_add_and_set(board, capsys):
+    b = ["--board", str(board), *NOW]
+    assert run(capsys, *b, "outbox", "add", "OUT-VENDOR", "--to", "Vendor support", "--text", "Please raise our limit.",
+               "--channel", "email")[0] == 0
+    assert run(capsys, *b, "outbox", "set", "OUT-VENDOR", "--status", "sent")[0] == 0
+    assert model.find_in(store.load(board), "outbox", "OUT-VENDOR")["status"] == "sent"
+
+
+def test_progress_add_and_stage(board, capsys):
+    b = ["--board", str(board), *NOW]
+    assert run(capsys, *b, "progress", "add", "RELEASE", "--title", "Spring release", "--card", "ORBIT-API")[0] == 0
+    assert run(capsys, *b, "progress", "stage", "RELEASE", "--text", "Freeze the branch", "--status", "todo")[0] == 0
+    assert run(capsys, *b, "progress", "stage", "RELEASE", "--n", "1", "--status", "done")[0] == 0
+    front = model.find_in(store.load(board), "progress", "RELEASE")
+    assert model.front_done(front) == (1, 1) and front["card"] == "ORBIT-API"
+
+
+def test_brief_add_and_close(board, capsys):
+    b = ["--board", str(board), *NOW]
+    assert run(capsys, *b, "brief", "add", "BRIEF-CDN", "--title", "Which CDN?", "--urgency", "high", "--problem", "Late tiles.",
+               "--recommendation", "Keep it.", "--option", "Keep", "--option", "Switch")[0] == 0
+    assert run(capsys, *b, "brief", "close", "BRIEF-CDN", "--text", "Kept.")[0] == 0
+    brief = model.find_in(store.load(board), "briefs", "BRIEF-CDN")
+    assert brief["options"] == ["Keep", "Switch"] and brief["closed"]["text"] == "Kept."
+
+
+def test_agent_set_and_drop(board, capsys):
+    b = ["--board", str(board), *NOW]
+    assert run(capsys, *b, "agent", "set", "a1", "--title", "Build the index", "--state", "working", "--steps-done", "1",
+               "--steps-total", "4", "--last-step", "Measured")[0] == 0
+    assert store.load(board)["agents"][0]["steps_total"] == 4
+    assert run(capsys, *b, "agent", "drop", "a1")[0] == 0
+    assert store.load(board)["agents"] == []
+
+
+def test_health_set_and_clear(board, capsys):
+    b = ["--board", str(board), *NOW]
+    assert run(capsys, *b, "health", "set", "BACKUP-STALE", "--severity", "high", "--title", "Backup older than 48 h",
+               "--source", "heartbeats", "--command", "tail backup.log")[0] == 0
+    assert store.load(board)["health"][0]["severity"] == "high"
+    assert run(capsys, *b, "health", "clear", "BACKUP-STALE")[0] == 0
+    assert store.load(board)["health"] == []
+
+
+def test_chat_add_and_star(board, capsys):
+    b = ["--board", str(board), *NOW]
+    code, out, _ = run(capsys, *b, "chat", "add", "--who", "you", "--text", "Ship it on Friday.")
+    assert code == 0 and "C-1" in out
+    assert run(capsys, *b, "chat", "star", "C-1")[0] == 0
+    assert store.load(board)["chats"][0]["star"] is True
+
+
+def test_the_tray_lists_and_delivers_what_the_page_sent(board, capsys):
+    from panoptic_board import tray
+    b = ["--board", str(board), *NOW]
+    tray.enqueue(tray.path_for(board), "m-12345678", "DB-INDEX", "go", "2026-03-02 09:59")
+    code, out, _ = run(capsys, *b, "tray", "list")
+    assert code == 0 and out.strip() == "m-12345678\tDB-INDEX, go"
+    code, out, _ = run(capsys, *b, "tray", "deliver", "--all", "--by", "builder")
+    assert code == 0 and "1 delivered" in out
+    assert run(capsys, *b, "tray", "list")[1].strip() == ""
+    assert tray.states(tray.path_for(board))["m-12345678"]["by"] == "builder"
+
+
+def test_serve_is_a_command_and_the_version_moved(capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["serve", "--help"])
+    assert "--port" in capsys.readouterr().out

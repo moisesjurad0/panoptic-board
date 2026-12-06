@@ -8,3 +8,6 @@ dist/
 .DS_Store
 /board.json
 /board.html
+*.json.lock
+*.answers.jsonl
+*.server.json

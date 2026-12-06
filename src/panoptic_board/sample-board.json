@@ -1,6 +1,6 @@
 {
   "title": "Lumen Labs · Orbit",
-  "version": 42,
+  "version": 214,
   "stamp": "2026-03-02 09:58",
   "decisions": [
     {
@@ -13,6 +13,14 @@
       "doc": { "title": "Query plan before and after", "path": "docs/orbit/query-plan.md" }
     },
     {
+      "id": "ORBIT-QUIET-HOURS",
+      "group": "ORBIT-API",
+      "since": "2026-03-02",
+      "question": "Should the alerts API hold non-severe pushes between 22:00 and 07:00 local time by default?",
+      "recommendation": "Yes, as a default the user can switch off: 61 % of the opt-outs last month came within ten minutes of a night push.",
+      "context": "Severe warnings are never held. The change is one rule in the scheduler and a new user setting."
+    },
+    {
       "id": "ORBIT-CACHE-TTL",
       "group": "ORBIT-WEB",
       "since": "2026-02-28",
@@ -20,7 +28,19 @@
       "recommendation": "Yes, but only for the radar path: users see a storm cell move 8 minutes late today.",
       "running_since": "2026-03-02 08:40",
       "notes": [
-        { "at": "2026-03-02 08:41", "text": "go: the builder agent is changing the edge rule for /radar/* only." }
+        { "at": "2026-03-02 08:41", "text": "go: the builder agent is changing the edge rule for /radar/* only." },
+        { "at": "2026-03-02 09:35", "text": "Edge rule merged on staging; watching the hit ratio for one hour.", "evidence": ["pr:131"] }
+      ]
+    },
+    {
+      "id": "ORBIT-TILES-WORKERS",
+      "group": "ORBIT-RADAR",
+      "since": "2026-03-01",
+      "question": "The tile renderer is the new bottleneck. Render the three busiest zoom levels ahead of time instead of on demand?",
+      "recommendation": "Yes: those levels are 74 % of the requests and fit in 9 GB of storage.",
+      "running_since": "2026-03-02 09:10",
+      "notes": [
+        { "at": "2026-03-02 09:12", "text": "go: two agents split it, one per region." }
       ]
     },
     {
@@ -35,6 +55,25 @@
       ]
     },
     {
+      "id": "ORBIT-PARTNER-TERMS",
+      "group": "ORBIT-PARTNERS",
+      "since": "2026-02-25",
+      "question": "Give partner keys a separate rate limit instead of sharing the public one?",
+      "recommendation": "Yes: one partner used 40 % of the shared budget on 20 February.",
+      "running_since": "2026-02-28 11:20",
+      "notes": [
+        { "at": "2026-02-28 11:22", "text": "go: limits drafted; the partner's legal team has to accept the new terms first." }
+      ]
+    },
+    {
+      "id": "ORBIT-A11Y-SCOPE",
+      "group": "ORBIT-A11Y",
+      "since": "2026-03-01",
+      "question": "Audit only the forecast and alerts screens first, or the whole app?",
+      "recommendation": "The two screens first: they are 88 % of the sessions.",
+      "running_since": "2026-03-01 16:00"
+    },
+    {
       "id": "ORBIT-ALERTS-COPY",
       "group": "ORBIT-WEB",
       "since": "2026-02-24",
@@ -45,6 +84,19 @@
         "at": "2026-02-25 16:30",
         "text": "Copy changed in the three locales and shipped behind the existing flag.",
         "evidence": ["pr:118", "commit:7c1e9a4"]
+      }
+    },
+    {
+      "id": "ORBIT-BILLING-CUTOVER",
+      "group": "ORBIT-BILLING",
+      "since": "2026-02-10",
+      "question": "Cut over to the new billing provider on a Tuesday morning instead of the weekend?",
+      "recommendation": "Yes: support is fully staffed and the old provider keeps answering for 30 days.",
+      "running_since": "2026-02-11 09:00",
+      "closed": {
+        "at": "2026-02-17 12:10",
+        "text": "Cut over on Tuesday 17; 0 failed renewals in the first six hours.",
+        "evidence": ["run:2291", "pr:104"]
       }
     }
   ],
@@ -61,7 +113,15 @@
       "id": "ORBIT-VENDOR-CALL",
       "group": "ORBIT-API",
       "since": "2026-02-27",
-      "question": "Ask the weather data vendor to raise our rate limit to 50 requests per second before the release."
+      "question": "Ask the weather data vendor to raise our rate limit to 50 requests per second before the release.",
+      "context": "The draft of the message is in the outbox (OUT-VENDOR-LIMIT)."
+    },
+    {
+      "id": "ORBIT-WORKERS-BUDGET",
+      "group": "ORBIT-RADAR",
+      "since": "2026-03-02",
+      "question": "Approve two extra tile workers for the pre-render (about 38 dollars a month) in the cloud console.",
+      "context": "Only the billing owner can raise the quota; the agents wait for it to finish the second region."
     },
     {
       "id": "ORBIT-READ-POSTMORTEM",
@@ -76,6 +136,10 @@
       "id": "IN-2026-03-02-a",
       "from": "scout",
       "date": "2026-03-02",
+      "title": "Load test: the API holds, the tile renderer does not",
+      "topic": "Release",
+      "star": true,
+      "chat": "C-11",
       "text": "Load test finished: the forecast API holds 1 200 requests per second with the new index; the bottleneck moves to the tile renderer.",
       "doc": { "title": "Load test report", "path": "docs/orbit/load-test.md" }
     },
@@ -83,19 +147,88 @@
       "id": "IN-2026-03-01-a",
       "from": "reviewer",
       "date": "2026-03-01",
+      "title": "Radar cache change reviewed",
+      "topic": "Radar",
       "text": "Reviewed the radar cache change: one comment about the header name, otherwise ready."
+    },
+    {
+      "id": "IN-2026-03-02-b",
+      "from": "builder",
+      "date": "2026-03-02",
+      "title": "Pre-render: region north done, region south waits for workers",
+      "topic": "Radar",
+      "star": true,
+      "chat": "C-13",
+      "text": "Region north is rendered and served (cache hit 96 %). Region south needs the two extra workers: see ORBIT-WORKERS-BUDGET."
+    },
+    {
+      "id": "IN-2026-03-01-b",
+      "from": "scout",
+      "date": "2026-03-01",
+      "title": "Night pushes and opt-outs, measured",
+      "topic": "Alerts",
+      "text": "61 % of last month's opt-outs came within ten minutes of a push sent between 22:00 and 07:00. The numbers and the query are in the report.",
+      "doc": { "title": "Opt-outs by hour", "path": "docs/orbit/opt-outs-by-hour.md" }
     },
     {
       "id": "IN-2026-02-27-a",
       "from": "builder",
       "date": "2026-02-27",
+      "title": "Maps SDK tracking branch is open",
+      "topic": "Mobile",
       "text": "Tracking branch for the maps SDK upgrade is open; 31 files changed, tests green.",
       "read": "2026-02-27 18:00"
+    },
+    {
+      "id": "IN-2026-02-25-a",
+      "from": "reviewer",
+      "date": "2026-02-25",
+      "title": "«Weather warnings» copy shipped",
+      "topic": "Alerts",
+      "text": "The rename is live in the three locales behind the flag; no support tickets about it in the first day.",
+      "read": "2026-02-26 09:10"
+    }
+  ],
+  "outbox": [
+    {
+      "id": "OUT-VENDOR-LIMIT",
+      "to": "Skyfeed support",
+      "channel": "email",
+      "status": "draft",
+      "created": "2026-03-01 17:40",
+      "text": "Hello,\n\nWe release a new version on Friday and expect our peak to double. Could you raise the rate limit of account LUMEN-ORBIT from 20 to 50 requests per second from Thursday on?\n\nOur measured peak last week was 17 requests per second. Thank you."
+    },
+    {
+      "id": "OUT-RELEASE-NOTE",
+      "to": "#orbit-release",
+      "channel": "chat",
+      "status": "draft",
+      "created": "2026-03-02 09:20",
+      "text": "Heads up: radar tiles now refresh every 2 minutes instead of 10. If you see a stale tile after 11:00, tell me the zoom level and the time."
+    },
+    {
+      "id": "OUT-STORE-REVIEW",
+      "to": "App store review team",
+      "channel": "web form",
+      "status": "scheduled",
+      "created": "2026-03-01 12:05",
+      "status_at": "2026-03-01 12:30",
+      "text": "Build 4.2 only changes the widget and the alert copy. Demo account: the one in the review notes. Please expedite if possible: it fixes a crash on launch for 2 % of users."
+    },
+    {
+      "id": "OUT-POSTMORTEM-THANKS",
+      "to": "#orbit-team",
+      "channel": "chat",
+      "status": "sent",
+      "created": "2026-02-21 11:05",
+      "status_at": "2026-02-21 11:20",
+      "text": "Postmortem of 18 February signed off. Thanks to everyone who wrote their part the same day."
     }
   ],
   "docs": [
     {
       "id": "DOC-RELEASE-PLAN",
+      "group": "ORBIT-API",
       "title": "Spring release plan",
       "path": "docs/orbit/release-plan.md",
       "why": "Dates, owners and the go/no-go checklist for Friday.",
@@ -103,19 +236,194 @@
     },
     {
       "id": "DOC-QUERY-PLAN",
+      "group": "ORBIT-API",
       "title": "Query plan before and after",
       "path": "docs/orbit/query-plan.md",
       "why": "The evidence behind ORBIT-DB-INDEX.",
       "modified": "2026-03-01 15:02",
       "read": "2026-03-01 16:00"
+    },
+    {
+      "id": "DOC-LOAD-TEST",
+      "group": "ORBIT-RADAR",
+      "title": "Load test report",
+      "path": "docs/orbit/load-test.md",
+      "why": "Where the bottleneck moved after the index, with the graphs.",
+      "modified": "2026-03-02 08:15"
+    },
+    {
+      "id": "DOC-PRERENDER-DESIGN",
+      "group": "ORBIT-RADAR",
+      "title": "Pre-rendering the busiest zoom levels",
+      "path": "docs/orbit/prerender-design.md",
+      "why": "The design the two agents follow: storage, invalidation and rollback.",
+      "modified": "2026-03-02 09:05"
+    },
+    {
+      "id": "DOC-SIGNING-KEY",
+      "group": "ORBIT-MOBILE",
+      "title": "Signing key checklist",
+      "path": "docs/orbit/signing-key.md",
+      "why": "The six steps of ORBIT-STORE-KEY, with screenshots.",
+      "modified": "2026-03-01 11:40"
+    },
+    {
+      "id": "DOC-OPT-OUTS",
+      "group": "ORBIT-API",
+      "title": "Opt-outs by hour",
+      "path": "docs/orbit/opt-outs-by-hour.md",
+      "why": "The measurement behind ORBIT-QUIET-HOURS.",
+      "modified": "2026-03-01 18:10",
+      "read": "2026-03-01 20:00"
+    },
+    {
+      "id": "DOC-POSTMORTEM",
+      "group": "ORBIT-WEB",
+      "title": "Postmortem: 18 February outage",
+      "path": "docs/orbit/postmortem-02-18.md",
+      "why": "Root cause, timeline and the three follow-ups.",
+      "modified": "2026-02-20 17:30",
+      "read": "2026-02-21 11:00"
     }
   ],
   "cards": [
-    { "id": "ORBIT-API", "title": "Forecast API", "status": "wip", "note": "Index decision open; vendor rate limit pending.", "updated": "2026-03-02 09:30" },
-    { "id": "ORBIT-WEB", "title": "Web app", "status": "wip", "note": "Radar cache change running.", "updated": "2026-03-02 08:41" },
-    { "id": "ORBIT-MOBILE", "title": "Mobile apps", "status": "waiting", "note": "Waiting for the store review of build 4.2.", "updated": "2026-03-01 12:00" },
-    { "id": "ORBIT-DOCS", "title": "Public docs refresh", "status": "todo", "note": "Starts after the release.", "updated": "2026-02-26 10:00" },
-    { "id": "ORBIT-ONBOARDING", "title": "New onboarding flow", "status": "done", "note": "Shipped on 24 February.", "updated": "2026-02-24 17:00" },
-    { "id": "ORBIT-LEGACY-PUSH", "title": "Legacy push service", "status": "dropped", "note": "Replaced by the platform notifications.", "updated": "2026-02-18 10:00" }
+    { "id": "ORBIT-API", "icon": "🛰️", "priority": "high", "title": "Forecast API", "status": "wip", "note": "Index decision open; vendor rate limit pending.", "status_since": "2026-02-20 09:00", "updated": "2026-03-02 09:30" },
+    { "id": "ORBIT-RADAR", "icon": "🌧️", "priority": "high", "title": "Radar tiles: pre-render the busy zoom levels", "status": "wip", "note": "Region north served; region south waits for two workers.", "status_since": "2026-03-01 10:00", "updated": "2026-03-02 09:40" },
+    { "id": "ORBIT-WEB", "icon": "🌐", "title": "Web app", "status": "wip", "note": "Radar cache change running.", "status_since": "2026-02-18 09:00", "updated": "2026-03-02 09:35" },
+    { "id": "ORBIT-MOBILE", "icon": "📱", "title": "Mobile apps · build 4.2", "status": "waiting", "blocker": { "kind": "person", "by": "the app store review team" }, "note": "Waiting for the store review of build 4.2.", "status_since": "2026-03-01 12:00", "updated": "2026-03-01 12:00" },
+    { "id": "ORBIT-CI", "icon": "⚙️", "title": "Faster CI: split the test suite in four", "status": "blocked", "blocker": { "kind": "tool", "by": "the CI minutes quota, which resets on the 5th" }, "note": "The split is ready on a branch; it cannot run until the quota resets.", "status_since": "2026-02-28 15:00", "updated": "2026-02-28 15:00" },
+    { "id": "ORBIT-WIDGET", "icon": "🧩", "title": "Home-screen widget", "status": "blocked", "blocker": { "kind": "dev", "by": "the v2 forecast endpoint (hourly values)" }, "note": "Design approved; the data it needs does not exist yet.", "status_since": "2026-02-26 10:00", "updated": "2026-02-26 10:00" },
+    { "id": "ORBIT-ALERTS", "icon": "🔔", "title": "Push alerts v2", "status": "waiting", "blocker": { "kind": "card", "by": "ORBIT-API" }, "note": "Starts when the quiet-hours rule is decided.", "status_since": "2026-03-02 08:00", "updated": "2026-03-02 08:00" },
+    { "id": "ORBIT-PARTNERS", "icon": "🤝", "title": "Partner API keys", "status": "waiting", "note": "New terms sent on 28 February.", "status_since": "2026-02-28 11:30", "updated": "2026-02-28 11:30" },
+    { "id": "ORBIT-WATCH", "icon": "⌚", "priority": "low", "title": "Watch app", "status": "deferred", "note": "After the spring release: nobody is free before then.", "status_since": "2026-02-19 10:00", "updated": "2026-02-19 10:00" },
+    { "id": "ORBIT-A11Y", "icon": "♿", "title": "Accessibility audit", "status": "todo", "note": "Scope decided, not started.", "status_since": "2026-03-01 16:00", "updated": "2026-03-01 16:00" },
+    { "id": "ORBIT-DOCS", "icon": "📚", "title": "Public docs refresh", "status": "todo", "note": "Starts after the release.", "status_since": "2026-02-26 10:00", "updated": "2026-02-26 10:00" },
+    { "id": "ORBIT-ONBOARDING", "icon": "✨", "title": "New onboarding flow", "status": "done", "note": "Shipped on 24 February.", "status_since": "2026-02-24 17:00", "updated": "2026-02-24 17:00" },
+    { "id": "ORBIT-BILLING", "icon": "💳", "title": "Billing provider migration", "status": "done", "note": "Cut over on 17 February; old provider off on 19 March.", "status_since": "2026-02-17 12:10", "updated": "2026-02-17 12:10" },
+    { "id": "ORBIT-LEGACY-PUSH", "icon": "📟", "priority": "low", "title": "Legacy push service", "status": "dropped", "note": "Replaced by the platform notifications.", "status_since": "2026-02-18 10:00", "updated": "2026-02-18 10:00" }
+  ],
+  "progress": [
+    {
+      "id": "SPRING-RELEASE",
+      "title": "Spring release (Friday)",
+      "card": "ORBIT-API",
+      "updated": "2026-03-02 09:40",
+      "stages": [
+        { "text": "Freeze the release branch", "status": "done", "owner": "builder", "at": "2026-02-27 18:00" },
+        { "text": "Load test at twice the expected peak", "status": "done", "owner": "scout", "at": "2026-03-02 08:10" },
+        { "text": "Composite index on the observations table", "status": "yours", "owner": "you", "at": "2026-03-01 15:10" },
+        { "text": "Radar cache from 10 minutes to 2", "status": "todo", "owner": "builder", "at": "2026-03-02 08:41" },
+        { "text": "Vendor rate limit raised to 50 requests per second", "status": "third", "owner": "Skyfeed support", "at": "2026-02-27 10:00" },
+        { "text": "Store review of build 4.2", "status": "third", "owner": "app store review team", "at": "2026-03-01 12:00" },
+        { "text": "Go / no-go meeting on Thursday 16:00", "status": "todo", "owner": "you", "at": "2026-02-27 10:00" },
+        { "text": "Release and watch the dashboards for two hours", "status": "todo", "owner": "builder", "at": "2026-02-27 10:00" }
+      ]
+    },
+    {
+      "id": "RADAR-LATENCY",
+      "title": "Radar tiles under 300 ms at p95",
+      "card": "ORBIT-RADAR",
+      "updated": "2026-03-02 09:40",
+      "stages": [
+        { "text": "Measure which zoom levels carry the traffic (74 % in three levels)", "status": "done", "owner": "scout", "at": "2026-03-01 14:00" },
+        { "text": "Pre-render region north (p95 from 910 ms to 240 ms)", "status": "done", "owner": "builder", "at": "2026-03-02 09:38" },
+        { "text": "Two extra workers approved", "status": "yours", "owner": "you", "at": "2026-03-02 09:40" },
+        { "text": "Pre-render region south", "status": "todo", "owner": "builder", "at": "2026-03-02 09:12" }
+      ]
+    },
+    {
+      "id": "BILLING-MIGRATION",
+      "title": "Billing provider migration",
+      "card": "ORBIT-BILLING",
+      "updated": "2026-02-17 12:10",
+      "stages": [
+        { "text": "Mirror every plan and price in the new provider", "status": "done", "owner": "builder", "at": "2026-02-09 16:00" },
+        { "text": "Dry run with 50 internal accounts", "status": "done", "owner": "reviewer", "at": "2026-02-12 11:00" },
+        { "text": "Cutover on Tuesday 17", "status": "done", "owner": "you", "at": "2026-02-17 09:05" },
+        { "text": "First renewals verified (0 failed in six hours)", "status": "done", "owner": "scout", "at": "2026-02-17 12:10" }
+      ]
+    }
+  ],
+  "briefs": [
+    {
+      "id": "BRIEF-TILE-STORAGE",
+      "title": "Where do the pre-rendered tiles live: the object store we have, or a tile-specific cache?",
+      "urgency": "high",
+      "opened": "2026-03-01",
+      "due": "2026-03-04",
+      "problem": "Region south adds 5 GB of tiles that change every 2 minutes. The object store bills per write: at this rate it costs about 140 dollars a month more than planned, and its writes are the slowest step of the render.",
+      "recommendation": "Keep the object store for the two slow zoom levels and put the fastest-changing level in the in-memory cache we already run: measured on staging, it cuts the writes by 70 %.",
+      "options": ["Everything in the object store (simple, about 140 dollars a month more)", "Fast level in the in-memory cache (recommended)", "A new tile-specific service (best latency, one more thing to run)"],
+      "doc": { "title": "Pre-rendering the busiest zoom levels", "path": "docs/orbit/prerender-design.md" }
+    },
+    {
+      "id": "BRIEF-ON-CALL",
+      "title": "Who answers a failed render at night: an agent with a runbook, or a person?",
+      "urgency": "medium",
+      "opened": "2026-02-24",
+      "problem": "On 18 February the render queue stopped at 02:10 and nobody saw it until 07:30. An agent watched the queue but had no permission to restart it.",
+      "recommendation": "Let the agent restart the queue once, by runbook, and page a person only if the restart fails: it covers the 18 February case and keeps humans for what is new.",
+      "options": ["Agent restarts once, then pages (recommended)", "Always page a person", "Leave it as it is"],
+      "doc": { "title": "Postmortem: 18 February outage", "path": "docs/orbit/postmortem-02-18.md" }
+    },
+    {
+      "id": "BRIEF-LOCALES",
+      "title": "Add Portuguese before or after the summer?",
+      "urgency": "low",
+      "opened": "2026-02-12",
+      "problem": "9 % of the installs last quarter came from Portuguese-speaking regions and the app only offers English and Spanish there.",
+      "recommendation": "After the summer: translation takes two weeks of review and the spring release has no room for it.",
+      "options": ["After the summer (recommended)", "Before, machine-translated first", "Not this year"]
+    },
+    {
+      "id": "BRIEF-FLAG-CLEANUP",
+      "title": "Remove the 14 feature flags older than six months?",
+      "urgency": "low",
+      "opened": "2026-02-03",
+      "problem": "14 flags are fully rolled out and still read on every request.",
+      "recommendation": "Remove them in one change behind a single revert.",
+      "closed": { "at": "2026-02-13 10:30", "text": "Removed in one change; nothing reverted after a week." }
+    }
+  ],
+  "agents": [
+    { "id": "a3f9c2e1", "title": "Pre-render region south", "state": "working", "row": "ORBIT-TILES-WORKERS", "model": "large-1", "started": "2026-03-02 09:14", "signal": "2026-03-02 09:59", "steps_done": 2, "steps_total": 5, "last_step": "Rendered zoom 8; waiting on the worker quota for zoom 9 and 10" },
+    { "id": "b71d04aa", "title": "Pre-render region north", "state": "working", "row": "ORBIT-TILES-WORKERS", "model": "large-1", "started": "2026-03-02 09:13", "signal": "2026-03-02 09:58", "steps_done": 4, "steps_total": 5, "last_step": "Served from the cache; measuring p95 for one hour" },
+    { "id": "c90e5b17", "title": "Radar edge rule: 10 minutes to 2", "state": "working", "row": "ORBIT-CACHE-TTL", "model": "medium-1", "started": "2026-03-02 08:41", "signal": "2026-03-02 09:57", "steps_done": 3, "steps_total": 4, "last_step": "Merged on staging; watching the hit ratio" },
+    { "id": "d2284f6c", "title": "Staging deploy of the alerts scheduler", "state": "waiting", "row": "ORBIT-QUIET-HOURS", "model": "medium-1", "started": "2026-03-02 09:30", "signal": "2026-03-02 09:52", "steps_done": 1, "steps_total": 3, "last_step": "Prototype built; waits for the staging pipeline (run 1187) to finish", "waits_on": "pipeline run 1187" },
+    { "id": "e5a07d93", "title": "Load test at twice the expected peak", "state": "idle", "row": "ORBIT-DB-INDEX", "model": "large-1", "started": "2026-03-02 07:20", "signal": "2026-03-02 08:15", "steps_done": 4, "steps_total": 4, "last_step": "Report written; can rerun with the index when you say «go»" },
+    { "id": "f610c8be", "title": "Maps SDK tracking branch", "state": "closed", "row": "ORBIT-SDK-MAJOR", "model": "medium-1", "started": "2026-02-27 17:06", "signal": "2026-02-27 17:58", "steps_done": 3, "steps_total": 3, "last_step": "Branch open, 31 files changed, tests green" },
+    { "id": "0a47e2d5", "title": "CI split dry run", "state": "failed", "model": "small-1", "started": "2026-02-28 14:40", "signal": "2026-02-28 14:52", "steps_done": 1, "steps_total": 3, "last_step": "Stopped: the CI minutes quota was exhausted" }
+  ],
+  "health": [
+    { "id": "RENDER-QUEUE-DEPTH", "severity": "high", "title": "Render queue deeper than 500 jobs for 20 minutes", "since": "2026-03-02 09:36", "seen": "2026-03-02 09:56", "source": "queue monitor", "command": "orbit queue stats --last 30m", "detail": "Region south is rendering with two workers short; expected until ORBIT-WORKERS-BUDGET is done." },
+    { "id": "BACKUP-STALE", "severity": "medium", "title": "Nightly database backup: last success 31 hours ago", "since": "2026-03-01 03:00", "seen": "2026-03-02 09:00", "source": "heartbeats", "command": "orbit backup status" },
+    { "id": "CERT-STAGING", "severity": "medium", "title": "Staging certificate expires in 12 days", "since": "2026-02-28 06:00", "seen": "2026-03-02 06:00", "source": "certificate check", "command": "orbit certs list --env staging" },
+    { "id": "DEP-OUTDATED", "severity": "low", "title": "7 dependencies have a newer minor version", "since": "2026-02-27 06:00", "seen": "2026-03-02 06:00", "source": "dependency check" },
+    { "id": "CI-QUOTA", "severity": "high", "title": "CI minutes quota exhausted until the 5th", "since": "2026-02-28 14:52", "seen": "2026-03-02 06:00", "source": "CI", "known": true, "detail": "Owned by the card ORBIT-CI." },
+    { "id": "FLAKY-TEST", "severity": "low", "title": "test_radar_legend fails 1 run in 20", "since": "2026-02-11 10:00", "seen": "2026-03-01 22:00", "source": "CI", "known": true, "command": "pytest tests/web/test_radar.py -k legend --count 20" }
+  ],
+  "inventory": [
+    { "kind": "hook", "name": "record-answers", "what": "Reads «ID, answer» lines from the chat and runs the board command for each.", "last_run": "2026-03-02 09:41" },
+    { "kind": "hook", "name": "end-of-turn-brake", "what": "A turn that got an agent result cannot end without a note or a close on its row.", "last_run": "2026-03-02 09:58" },
+    { "kind": "hook", "name": "deliver-tray", "what": "Hands the answers sent from the page to the session and marks them delivered.", "last_run": "2026-03-02 09:41" },
+    { "kind": "schedule", "name": "heartbeats", "what": "Every 15 minutes: which scheduled jobs did not report.", "last_run": "2026-03-02 09:45" },
+    { "kind": "schedule", "name": "certificate check", "what": "Daily at 06:00: certificates that expire within 30 days.", "last_run": "2026-03-02 06:00" },
+    { "kind": "schedule", "name": "dependency check", "what": "Daily at 06:00: newer versions of what the apps depend on.", "last_run": "2026-03-02 06:00" }
+  ],
+  "chats": [
+    { "id": "C-1", "at": "2026-02-27 16:58", "who": "you", "text": "The maps SDK has a new major. Is it worth doing before the release?" },
+    { "id": "C-2", "at": "2026-02-27 17:03", "who": "agent", "text": "Not before: it touches 31 files and the release is in 9 days. I put it as a decision with that recommendation: ORBIT-SDK-MAJOR." },
+    { "id": "C-3", "at": "2026-02-27 17:05", "who": "you", "text": "ORBIT-SDK-MAJOR, go. Tracking branch only, do not merge.", "star": true },
+    { "id": "C-4", "at": "2026-02-27 17:58", "who": "agent", "text": "Tracking branch open, tests green. Nothing merged. The row stays «running» until the release is out." },
+    { "id": "C-5", "at": "2026-03-01 14:55", "who": "you", "text": "Why is the forecast endpoint slow on staging?" },
+    { "id": "C-6", "at": "2026-03-01 15:08", "who": "agent", "text": "One query is 80 % of the p95: it scans the observations table by station and time without an index. On a copy, a composite index takes it from 1.9 s to 0.21 s. That is a question, not an order, so I did not create it: ORBIT-DB-INDEX waits for you with the query plan attached." },
+    { "id": "C-7", "at": "2026-03-01 16:00", "who": "you", "text": "ORBIT-A11Y-SCOPE, go your reco." },
+    { "id": "C-8", "at": "2026-03-01 18:12", "who": "agent", "text": "Measured the night pushes you asked about: 61 % of last month's opt-outs came within ten minutes of a push sent between 22:00 and 07:00. Report in the library; the decision is ORBIT-QUIET-HOURS." },
+    { "id": "C-9", "at": "2026-03-02 08:40", "who": "you", "text": "ORBIT-CACHE-TTL, go. Radar path only." },
+    { "id": "C-10", "at": "2026-03-02 08:41", "who": "agent", "text": "Running: the edge rule changes for /radar/* only. A «go» covers what the row names, so the other paths keep their 10 minutes." },
+    { "id": "C-11", "at": "2026-03-02 08:55", "who": "agent", "text": "Load test finished. The API holds 1 200 requests per second with the index on the copy; the bottleneck moved to the tile renderer (p95 910 ms). Two options are in ORBIT-TILES-WORKERS.", "star": true },
+    { "id": "C-12", "at": "2026-03-02 09:10", "who": "you", "text": "ORBIT-TILES-WORKERS, go. Split it by region so one can ship without the other." },
+    { "id": "C-13", "at": "2026-03-02 09:39", "who": "agent", "text": "Region north is served from the pre-render: p95 went from 910 ms to 240 ms. Region south needs two more workers, and only the billing owner can raise the quota: that is an action for you, ORBIT-WORKERS-BUDGET.", "star": true },
+    { "id": "C-14", "at": "2026-03-02 09:58", "who": "agent", "text": "2 decisions open, 5 running, 3 actions for you, 4 unread." }
   ]
 }
