@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 import time
 import anyio
 from datetime import datetime, timezone
@@ -104,6 +105,8 @@ def create_app(*, secret: str, listener: Listener, queries: ChatQueries, board: 
     stamp = now or (lambda: datetime.now().strftime("%Y-%m-%d %H:%M"))
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False, title="panoptic-board")
     cpu = _Cpu()
+    page_memo: dict = {}
+    page_lock = threading.Lock()
 
     def fail(status: int, message: str) -> JSONResponse:
         return JSONResponse({"error": message}, status_code=status)
@@ -152,9 +155,13 @@ def create_app(*, secret: str, listener: Listener, queries: ChatQueries, board: 
         except BoardUnavailable:
             return fail(503, "the board is not available yet")
         base = f"http://{request.headers['host']}/{secret}"           # the gate has already checked this Host
-        html = shell.with_live_script(page.render(snapshot.data, version=snapshot.version, base=base), secret, snapshot.version,
-                                      snapshot.generated_at[11:16], getattr(page, "offline_label", shell.DEFAULT_OFFLINE))
-        body = html.encode("utf-8")
+        key = (snapshot.version, base, snapshot.generated_at)
+        with page_lock:                                                # filling the page costs a third of a second: once per board answer (its version and the minute it was made) and host
+            if page_memo.get("key") != key:
+                html = shell.with_live_script(page.render(snapshot.data, version=snapshot.version, base=base), secret, snapshot.version,
+                                              snapshot.generated_at[11:16], getattr(page, "offline_label", shell.DEFAULT_OFFLINE))
+                page_memo.update(key=key, body=html.encode("utf-8"))
+            body = page_memo["body"]
         headers = {**page_headers, "Content-Length": str(len(body))}
         if request.method == "HEAD":
             return Response(status_code=200, media_type="text/html; charset=utf-8", headers=headers)

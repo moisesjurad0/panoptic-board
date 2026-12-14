@@ -313,3 +313,31 @@ def test_framing_modes_fill_the_csp_and_frame_options_table_for_the_page_and_its
         assert ("frame-ancestors 'none'" in csp) == (framing == "none")
         assert ("frame-ancestors 'self' vscode-webview: vscode-file:" in csp) == (framing == "vscode")
         assert ("frame-ancestors" in csp) == (framing != "any")
+
+
+# ---------------------------------------------------------------- the page is filled once per board version, not once per request
+def test_the_page_is_rendered_once_per_version_and_host(stack):
+    page = FakePage()
+    client = make_client(stack, bus=EventBus(), page=page)
+    first, second = client.get(f"/{SECRET}/"), client.get(f"/{SECRET}/")
+    assert first.status_code == second.status_code == 200 and first.content == second.content and len(page.calls) == 1
+    assert client.head(f"/{SECRET}/").status_code == 200 and len(page.calls) == 1
+
+
+def test_a_new_board_version_renders_the_page_again_and_never_serves_the_old_one(stack):
+    page = FakePage()
+    client = make_client(stack, bus=EventBus(), page=page)
+    old = client.get(f"/{SECRET}/")
+    stack["board"].fingerprint_value = "fp-2"
+    stack["board"].data = {"conteo": {"decisiones": 9}, "cards": []}
+    stack["clock"]["t"] += 120                                  # past the board cache's own freshness
+    new = client.get(f"/{SECRET}/")
+    assert len(page.calls) == 2 and page.calls[0][0] != page.calls[1][0] and b"{'decisiones': 9}" in new.content and new.content != old.content
+
+
+def test_a_page_rendered_for_one_host_is_not_served_to_another(stack):
+    page = FakePage()
+    client = make_client(stack, bus=EventBus(), page=page)
+    client.get(f"/{SECRET}/")
+    client.get(f"/{SECRET}/", headers={"host": "localhost:%d" % client.base_url.port})
+    assert [base for _, base in page.calls] == [f"http://127.0.0.1:{client.base_url.port}/{SECRET}", f"http://localhost:{client.base_url.port}/{SECRET}"]
