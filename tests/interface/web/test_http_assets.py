@@ -74,7 +74,7 @@ class BoardAwareAssets(FakeAssets):
         self.boards = []
 
     def see_board(self, snapshot):
-        self.boards.append(snapshot.version)
+        self.boards.append(snapshot.version if snapshot is not None else None)
 
 
 def test_the_source_is_told_which_board_answer_the_server_serves_before_it_is_asked_for_a_file(stack):
@@ -87,3 +87,16 @@ def test_the_source_is_told_which_board_answer_the_server_serves_before_it_is_as
 
 def test_a_source_that_does_not_care_about_the_board_is_not_asked(stack):
     assert make_client(stack, assets=FakeAssets()).get(url("/vista/ai/doc.md.html")).status_code == 200
+
+
+def test_when_the_board_is_unavailable_the_source_is_told_there_is_none_so_it_can_stop_serving_what_the_last_one_linked(stack, monkeypatch):
+    from panoptic_board.application.queries.board import BoardUnavailable
+
+    def down():
+        raise BoardUnavailable("down")
+    assets = BoardAwareAssets()
+    c = make_client(stack, assets=assets)
+    assert c.get(url("/vista/ai/doc.md.html")).status_code == 200
+    monkeypatch.setattr(stack["service"], "get", down)
+    c.get(url("/vista/ai/doc.md.html"))
+    assert assets.boards[-1] is None, "fail closed: the source learns that no board is being served"

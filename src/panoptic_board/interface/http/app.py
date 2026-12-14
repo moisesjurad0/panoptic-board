@@ -302,7 +302,7 @@ def create_app(*, secret: str, listener: Listener, queries: ChatQueries, board: 
                 try:
                     see_board(board.get())
                 except BoardUnavailable:
-                    pass
+                    see_board(None)                                # no board is being served: a source that previews only what the board links must link nothing (fail closed)
             found = assets.lookup(name)
             if found is None:
                 return _not_found()
