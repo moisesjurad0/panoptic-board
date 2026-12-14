@@ -6,7 +6,6 @@ replaces the file atomically. Committing to git is opt-in and touches only the b
 from __future__ import annotations
 
 import contextlib
-import hashlib
 import json
 import os
 import subprocess
@@ -15,6 +14,7 @@ from pathlib import Path
 from typing import Callable
 
 from .. import locks
+from ...domain.board import write_rules
 from ...domain.board.model import SECTIONS, BoardError, validate
 
 
@@ -45,7 +45,7 @@ def _mode_for(path: Path) -> int:
 
 def save(path, board: dict, now: str) -> None:
     validate(board)
-    board["version"] = int(board.get("version", 0)) + 1
+    board["version"] = write_rules.next_version(board.get("version", 0))
     board["stamp"] = now
     path = Path(path)
     fd, tmp = tempfile.mkstemp(prefix=".board-", dir=path.parent)
@@ -62,24 +62,11 @@ def save(path, board: dict, now: str) -> None:
 
 def snapshot(board: dict) -> dict[str, str]:
     """A fingerprint of every identifiable item, keyed by section and id."""
-    out = {}
-    for section in SECTIONS:
-        for item in board.get(section, []):
-            blob = json.dumps(item, sort_keys=True, ensure_ascii=False).encode()
-            out[f"{section}/{item.get('id')}"] = hashlib.sha256(blob).hexdigest()
-    out["title"] = board.get("title", "")
-    return out
+    return write_rules.snapshot({section: board.get(section, []) for section in SECTIONS}, title=board.get("title", ""))
 
 
 def verify(before: dict, after: dict, target: str, added: bool = False) -> None:
-    changed = {k for k in before.keys() | after.keys() if before.get(k) != after.get(k)}
-    allowed = {k for k in changed if k.split("/", 1)[-1] == target}
-    if added and not any(k not in before for k in allowed):
-        raise BoardError(f"expected {target} to be added, but it was not")
-    stray = sorted(changed - allowed)
-    if stray:
-        names = ", ".join(k.split("/", 1)[-1] for k in stray)
-        raise BoardError(f"refusing to write: the change to {target} also touched {names}")
+    write_rules.assert_single_row_changed(before, after, target, added=added)
 
 
 def _locked(path: Path):
