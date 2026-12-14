@@ -1,5 +1,6 @@
 """The local server: it serves the page and takes answers into the tray. It runs nothing and approves nothing."""
 import json
+import sys
 import threading
 import urllib.error
 import urllib.request
@@ -96,7 +97,11 @@ def test_settings_are_created_once_and_kept_private(tmp_path):
     first = server.load_or_create(path)
     assert len(first.secret) >= 32 and 20000 <= first.port < 60000
     assert server.load_or_create(path) == first
-    assert path.stat().st_mode & 0o777 == 0o600
+    if sys.platform == "win32":
+        # No POSIX modes here: the secret is protected by the ACL of the user profile it lives under.
+        assert path.is_file() and path.read_text(encoding="utf-8")
+    else:
+        assert path.stat().st_mode & 0o777 == 0o600
 
 
 def test_broken_settings_are_replaced(tmp_path):

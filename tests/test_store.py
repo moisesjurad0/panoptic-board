@@ -1,6 +1,7 @@
 """One write path: lock, change one row, bump the version, prove nothing else moved, write atomically."""
 import json
 import subprocess
+import sys
 
 import pytest
 
@@ -96,6 +97,17 @@ def test_git_commit_commits_only_the_board_file(path):
     assert "other.txt" in git("diff", "--cached", "--name-only").stdout
 
 
+POSIX_ONLY = pytest.mark.skipif(sys.platform == "win32", reason="os.chmod/umask do not carry POSIX permission bits on Windows")
+
+
+def test_save_leaves_a_readable_file_and_no_temporary_one_on_any_system(tmp_path):
+    p = tmp_path / "board.json"
+    store.save(p, model.new_board("Orbit"), NOW)
+    assert store.load(p)["title"] == "Orbit"
+    assert not [f.name for f in tmp_path.iterdir() if f.name.startswith(".board-")]
+
+
+@POSIX_ONLY
 def test_save_keeps_the_file_readable_like_any_other_file(tmp_path):
     import os
     import stat
@@ -108,6 +120,7 @@ def test_save_keeps_the_file_readable_like_any_other_file(tmp_path):
     assert stat.S_IMODE(p.stat().st_mode) == 0o644
 
 
+@POSIX_ONLY
 def test_save_keeps_an_existing_files_mode(tmp_path):
     import stat
     p = tmp_path / "board.json"
