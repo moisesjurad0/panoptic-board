@@ -65,3 +65,25 @@ def test_without_a_profile_source_no_asset_exists(stack):
 def test_the_named_routes_still_win_over_the_asset_route(stack):
     r = make_client(stack, assets=FakeAssets()).get(url("/api/v1/chats/index"))
     assert r.status_code == 200
+
+
+class BoardAwareAssets(FakeAssets):
+    """A profile that lets only what the board links be previewed: the server tells it which board answer it is serving."""
+    def __init__(self):
+        super().__init__()
+        self.boards = []
+
+    def see_board(self, snapshot):
+        self.boards.append(snapshot.version)
+
+
+def test_the_source_is_told_which_board_answer_the_server_serves_before_it_is_asked_for_a_file(stack):
+    assets = BoardAwareAssets()
+    c = make_client(stack, assets=assets)
+    assert c.get(url("/vista/ai/doc.md.html")).status_code == 200
+    assert assets.boards == [stack["service"].get().version]
+    assert c.get(url("/vista/ai/unknown.md.html")).status_code == 404 and len(assets.boards) == 2
+
+
+def test_a_source_that_does_not_care_about_the_board_is_not_asked(stack):
+    assert make_client(stack, assets=FakeAssets()).get(url("/vista/ai/doc.md.html")).status_code == 200

@@ -297,6 +297,12 @@ def create_app(*, secret: str, listener: Listener, queries: ChatQueries, board: 
         def get_asset(name: str):
             if not _safe_asset_name(name):
                 return _not_found()
+            see_board = getattr(assets, "see_board", None)
+            if see_board is not None and board is not None:       # a source that previews only what the board links learns which board this is
+                try:
+                    see_board(board.get())
+                except BoardUnavailable:
+                    pass
             found = assets.lookup(name)
             if found is None:
                 return _not_found()
