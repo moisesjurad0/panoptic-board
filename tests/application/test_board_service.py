@@ -229,3 +229,93 @@ def test_a_source_that_is_refreshing_its_library_is_served_marked_stale_until_it
     src.fp, src.refreshing = "b", lambda: False         # the background rebuild ended: the generation moved the fingerprint
     done = svc.get()
     assert done.stale is False and done.version == "b"
+
+
+# ---------------------------------------------------------------- F4: following the board cheaply while nobody asks
+class StableSource(Source):
+    """A source that can also say what its inputs are without the clock: `fingerprint` carries the minute, `stable_fingerprint` does not."""
+
+    def __init__(self):
+        super().__init__()
+        self.inputs, self.minute, self.stable_calls, self.full_calls = "x", 0, 0, 0
+
+    def compute(self, now):
+        self.calls += 1
+        return {"inputs": self.inputs, "now": now}
+
+    def stable_fingerprint(self):
+        self.stable_calls += 1
+        return self.inputs
+
+    def fingerprint(self):
+        self.full_calls += 1
+        return f"{self.inputs}@{self.minute}"
+
+
+def test_following_the_board_asks_only_for_the_inputs_while_they_do_not_move():
+    src = StableSource()
+    svc, clock = service(src)
+    svc.refresh()
+    assert src.calls == 1
+    for minute in range(1, 5):
+        src.minute, clock["t"] = minute, clock["t"] + 60          # the minute turns: only the clock moved
+        svc.refresh()
+    assert src.calls == 1 and src.full_calls == 1                 # no recomputation, and not even the full fingerprint
+
+
+def test_following_the_board_computes_again_when_an_input_moves():
+    src = StableSource()
+    svc, _ = service(src)
+    svc.refresh()
+    src.inputs = "y"
+    svc.refresh()
+    assert src.calls == 2 and svc.get().version == "y@0"
+
+
+def test_following_the_board_looks_at_the_clock_too_every_few_minutes():
+    src = StableSource()
+    svc, clock = service(src, full_every=300)
+    svc.refresh()
+    src.minute, clock["t"] = 1, clock["t"] + 299
+    svc.refresh()
+    assert src.calls == 1
+    src.minute, clock["t"] = 6, clock["t"] + 2                    # five minutes since the last full look
+    svc.refresh()
+    assert src.calls == 2
+
+
+def test_a_request_still_gets_the_fingerprint_with_the_minute():
+    src = StableSource()
+    svc, clock = service(src)
+    svc.refresh()
+    src.minute, clock["t"] = 1, clock["t"] + 60
+    assert svc.get().version == "x@0" and src.calls == 2          # the page asked: it gets the board of this minute
+
+
+def test_a_source_without_a_stable_fingerprint_is_followed_with_the_full_one():
+    src = Source()
+    svc, _ = service(src)
+    svc.refresh()
+    src.fp = "b"
+    svc.refresh()
+    assert src.calls == 2
+
+
+def test_a_failed_look_is_retried_by_the_follow_at_the_pace_of_retry_after():
+    src = StableSource()
+    svc, clock = service(src)
+    svc.refresh()
+    src.inputs = "y"
+    src.fail = True
+
+    def boom(now):
+        src.calls += 1
+        raise RuntimeError("boom")
+    src.compute = boom
+    svc.refresh()                                                 # fails: the last good answer is kept
+    calls = src.calls
+    svc.refresh()
+    assert src.calls == calls                                     # inside retry_after: not a hammer
+    clock["t"] += 31
+    svc.refresh()
+    assert src.calls == calls + 1                                 # then it tries again, not 300 s later

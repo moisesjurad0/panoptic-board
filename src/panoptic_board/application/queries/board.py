@@ -65,11 +65,13 @@ class _Failure:
 
 class BoardService:
     def __init__(self, source: BoardSource, *, now: Callable[[], str] | None = None, clock: Callable[[], float] = time.monotonic,
-                 retry_after: float = 30.0):
+                 retry_after: float = 30.0, full_every: float = 300.0):
         self.source = source
         self._now = now or (lambda: datetime.now().strftime("%Y-%m-%d %H:%M"))
         self._clock = clock
         self._retry_after = retry_after
+        self._full_every = full_every
+        self._seen: tuple[str, float] | None = None       # (stable fingerprint, when) of the last full look: what `refresh` compares with
         self._lock = threading.RLock()
         self._good: BoardSnapshot | None = None
         self._good_fp: str | None = None          # the fingerprint `_good` was last confirmed for (its version may be an older one)
@@ -121,8 +123,24 @@ class BoardService:
             return self._serve_stale()
 
     def refresh(self) -> BoardSnapshot | None:
-        """Warm the cache (or follow a change) without a request. Never raises."""
+        """Warm the cache (or follow a change) without a request. Never raises.
+
+        A source may also answer `stable_fingerprint()`: its inputs without the clock. Following the board with that costs a few
+        file stats and recomputes only when an input moved; the clock-dependent parts catch up on the next request (which asks for
+        the full fingerprint) or at the next full look, `full_every` seconds after the last."""
+        stable = getattr(self.source, "stable_fingerprint", None)
         try:
+            if stable is not None:
+                now, current = self._clock(), stable()
+                with self._lock:
+                    good, seen = self._good, self._seen
+                if good is not None and seen is not None and seen[0] == current and now - seen[1] < self._full_every:
+                    return good
+                snapshot = self.get()
+                with self._lock:
+                    if self._failure is None and not snapshot.stale:          # a failed look is retried at the pace of `retry_after`
+                        self._seen = (current, now)
+                return snapshot
             return self.get()
         except Exception:
             return None
