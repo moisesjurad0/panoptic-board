@@ -13,7 +13,7 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
-from ..application.ports import CardSource, MessageSource, PendingSource, VisibilityPolicy
+from ..application.ports import AnswerTray, BoardSource, CardSource, MessageSource, PendingSource, VisibilityPolicy
 
 GROUP = "panoptic_board.profiles"
 
@@ -30,6 +30,8 @@ class Profile:
     policy: VisibilityPolicy | None = None
     pending: PendingSource | None = None
     cards: CardSource | None = None
+    board: BoardSource | None = None          # the model of the page, computed on demand
+    tray: AnswerTray | None = None            # where the page's answers go
 
 
 def data_dir() -> Path:
@@ -49,10 +51,12 @@ def _generic(repo=None, *, feeds=None, board=None, db=None, **_: Any) -> Profile
     from ..infrastructure.files.markdown_feed_source import MarkdownFeedSource
     if feeds is None:
         raise ProfileError("the generic profile needs --feeds <folder of feed-N.md files>")
+    from ..tray import FileAnswerTray, path_for
     has_board = board is not None and Path(board).is_file()
     return Profile(name="generic", db_path=Path(db) if db else data_dir() / "generic.sqlite",
                    message_source=MarkdownFeedSource(feeds),
-                   pending=BoardFilePending(board) if has_board else None, cards=BoardFileCards(board) if has_board else None)
+                   pending=BoardFilePending(board) if has_board else None, cards=BoardFileCards(board) if has_board else None,
+                   tray=FileAnswerTray(path_for(board)) if has_board else None)
 
 
 def _entry_points() -> dict[str, Any]:

@@ -91,3 +91,16 @@ def mark_delivered(path, msg_ids, now: str, by: str = "") -> list[str]:
                 _append(path, {"ev": "delivered", "msg_id": mid, "by": by, "at": now})
                 done.append(mid)
     return done
+
+
+class FileAnswerTray:
+    """The `AnswerTray` port over the tray file: what the HTTP layer writes through."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+
+    def enqueue(self, msg_id, row, text, now: str) -> bool:
+        return enqueue(self.path, msg_id, row, text, now)
+
+    def states(self) -> dict[str, dict]:
+        return states(self.path)

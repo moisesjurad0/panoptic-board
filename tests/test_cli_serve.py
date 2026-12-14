@@ -1,0 +1,149 @@
+"""`panoptic-board serve --profile …` builds the new server; without `--profile` the single-board server is untouched."""
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from panoptic_board import cli, composition, profiles
+from panoptic_board.application.queries.board import BoardService
+from panoptic_board.interface.http import security, serve
+from panoptic_board.tray import FileAnswerTray
+
+from feedkit import feed_text
+
+
+@pytest.fixture
+def setup(tmp_path):
+    feeds = tmp_path / "feeds"
+    feeds.mkdir()
+    for n in (1, 2, 3):
+        (feeds / f"feed-{n}.md").write_text(feed_text(n, body=f"mensaje {n} tailscale"), encoding="utf-8")
+    opts = ["--profile", "generic", "--feeds", str(feeds), "--db", str(tmp_path / "x.sqlite"), "--settings", str(tmp_path / "s.json")]
+    composition.build_indexer(profiles.load("generic", feeds=feeds, db=tmp_path / "x.sqlite")).run()
+    return tmp_path, opts
+
+
+def run(capsys, *argv):
+    code = cli.main([*argv])
+    out = capsys.readouterr()
+    return code, out.out, out.err
+
+
+def test_print_link_makes_the_settings_and_prints_the_local_address(setup, capsys):
+    tmp, opts = setup
+    code, out, _ = run(capsys, "serve", *opts, "--print-link")
+    settings = json.loads((tmp / "s.json").read_text(encoding="utf-8"))
+    assert code == 0 and out.strip() == f"http://127.0.0.1:{settings['port']}/{settings['secret']}/"
+
+
+def test_the_new_server_never_touches_the_settings_of_the_old_one(setup, capsys):
+    tmp, opts = setup
+    old = tmp / "old.json"
+    old.write_text('{"port": 58839, "secret": "' + "q" * 43 + '"}\n', encoding="utf-8")
+    before = old.read_bytes()
+    run(capsys, "serve", *opts, "--print-link")
+    assert old.read_bytes() == before
+
+
+def test_the_default_settings_file_is_named_after_the_profile_and_lives_in_the_data_dir(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("PANOPTIC_BOARD_DATA", str(tmp_path / "data"))
+    feeds = tmp_path / "feeds"
+    feeds.mkdir()
+    run(capsys, "serve", "--profile", "generic", "--feeds", str(feeds), "--db", str(tmp_path / "x.sqlite"), "--print-link")
+    assert (tmp_path / "data" / "generic-server.json").is_file()
+
+
+def test_serve_starts_the_new_server_with_the_loopback_listener_only_by_default(setup, monkeypatch, capsys):
+    _, opts = setup
+    seen = {}
+    monkeypatch.setattr(serve, "run_servers", lambda build, listeners, **kw: seen.update(build=build, listeners=listeners, kw=kw))
+    code, out, _ = run(capsys, "serve", *opts)
+    assert code == 0 and [(l.bind, l.remote) for l in seen["listeners"]] == [("127.0.0.1", False)]
+    assert "/<secret>/" in out and "settings" in out
+    link = f"/{serve.load_or_create(opts[opts.index('--settings') + 1]).secret}/"
+    assert link not in out, "the secret must not be printed on a normal start"
+
+
+def test_remote_adds_one_tailscale_listener_on_the_same_port(setup, monkeypatch, capsys):
+    _, opts = setup
+    seen = {}
+    monkeypatch.setattr(serve, "run_servers", lambda build, listeners, **kw: seen.update(listeners=listeners))
+    monkeypatch.setattr("panoptic_board.interface.http.tailscale.magicdns_name", lambda *a, **k: "mac.tail1.ts.net")
+    code, _, _ = run(capsys, "serve", *opts, "--remote", "100.64.0.9")
+    local, far = seen["listeners"]
+    assert code == 0 and far.remote and far.bind == "100.64.0.9" and far.port == local.port and far.names == ("mac.tail1.ts.net",)
+
+
+def test_a_remote_address_that_is_not_tailscale_is_refused(setup, monkeypatch, capsys):
+    _, opts = setup
+    monkeypatch.setattr(serve, "run_servers", lambda *a, **k: pytest.fail("must not start"))
+    code, _, err = run(capsys, "serve", *opts, "--remote", "192.168.1.5")
+    assert code == 2 and "tailscale" in err.lower()
+
+
+def test_without_a_profile_serve_is_still_the_single_board_server(tmp_path, monkeypatch, capsys):
+    board = tmp_path / "board.json"
+    assert cli.main(["--board", str(board), "init", "--title", "x"]) == 0
+    called = {}
+    monkeypatch.setattr("panoptic_board.server.serve", lambda path, port: called.update(path=str(path), port=port))
+    assert cli.main(["--board", str(board), "serve", "--port", "34567"]) == 0
+    assert called == {"path": str(board), "port": 34567}
+
+
+def test_a_profile_option_reaches_the_profile(setup, monkeypatch, capsys):
+    _, opts = setup
+    got = {}
+    real = profiles.load
+
+    def spy(name, **options):
+        got.update(options)
+        return real(name, **options)
+    monkeypatch.setattr(profiles, "load", spy)
+    monkeypatch.setattr(serve, "run_servers", lambda *a, **k: None)
+    run(capsys, "serve", *opts, "--profile-option", "build_dir=/x/y", "--profile-option", "outbox=/z")
+    assert got["build_dir"] == "/x/y" and got["outbox"] == "/z"
+
+
+def test_a_malformed_profile_option_is_a_usage_error(setup, capsys):
+    _, opts = setup
+    code, _, err = run(capsys, "serve", *opts, "--profile-option", "nokey")
+    assert code == 2 and "KEY=VALUE" in err
+
+
+def test_the_composition_wires_the_profile_into_an_app_that_answers(setup):
+    tmp, opts = setup
+    feeds = tmp / "feeds"
+    profile = profiles.load("generic", feeds=feeds, db=tmp / "x.sqlite")
+    composition.build_indexer(profile).run()
+    listener = security.Listener(bind="127.0.0.1", port=40000)
+    app = composition.build_http_app(profile, secret="s" * 43, listener=listener)
+    client = TestClient(app, base_url="http://127.0.0.1:40000", raise_server_exceptions=False)
+    assert client.get("/" + "s" * 43 + "/api/v1/health").json()["watermarks"]["messages"] == 3
+    assert client.get("/" + "s" * 43 + "/api/v1/board").status_code == 404      # the generic profile has no board source
+
+
+def test_a_profile_with_a_board_source_serves_it_through_the_cache(setup):
+    tmp, _ = setup
+
+    class Board:
+        def fingerprint(self):
+            return "v1"
+
+        def compute(self, now):
+            return {"hola": now}
+    feeds = tmp / "feeds"
+    base = profiles.load("generic", feeds=feeds, db=tmp / "x.sqlite")
+    profile = profiles.Profile(name="p", db_path=base.db_path, message_source=base.message_source, board=Board())
+    composition.build_indexer(profile).run()
+    app = composition.build_http_app(profile, secret="s" * 43, listener=security.Listener(bind="127.0.0.1", port=40000))
+    client = TestClient(app, base_url="http://127.0.0.1:40000")
+    assert client.get("/" + "s" * 43 + "/api/v1/board").json()["data"]["hola"]
+
+
+def test_the_file_tray_is_the_old_tray_behind_the_port(tmp_path):
+    tray = FileAnswerTray(tmp_path / "board.answers.jsonl")
+    assert tray.enqueue("abcdefgh12", "API-INDEX", "hola", "2026-12-14 10:00") is True
+    assert tray.enqueue("abcdefgh12", "API-INDEX", "hola", "2026-12-14 10:00") is False
+    assert tray.states()["abcdefgh12"]["state"] == "queued"
+    with pytest.raises(ValueError):
+        tray.enqueue("x", "API-INDEX", "hola", "2026-12-14 10:00")

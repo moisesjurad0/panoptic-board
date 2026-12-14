@@ -6,7 +6,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from . import __version__, build, model, server, store, tray
+from . import __version__, build, model, profiles, server, store, tray
 from .model import BoardError
 
 DEFAULT_BOARD = "board.json"
@@ -141,14 +141,22 @@ def _parser() -> argparse.ArgumentParser:
     td.add_argument("--all", action="store_true")
     td.add_argument("--by", default="", help="who read them")
 
-    sv = sub.add_parser("serve", help="serve the page on 127.0.0.1 so its «Send» buttons work")
-    sv.add_argument("--port", type=int, default=None)
-
-    def _profile_options(p):
-        p.add_argument("--profile", default="generic", help="where the data lives (default: generic = a folder of feed-N.md files)")
+    def _profile_options(p, default="generic"):
+        p.add_argument("--profile", default=default, help="where the data lives (default: generic = a folder of feed-N.md files)")
         p.add_argument("--repo", default=None, help="the repository a private profile reads from")
         p.add_argument("--feeds", default=None, help="generic profile: the folder of feed-N.md files")
         p.add_argument("--db", default=None, help="the read-model file (default: the user data directory)")
+        p.add_argument("--profile-option", action="append", default=[], metavar="KEY=VALUE", help="an option only the profile knows (repeatable)")
+
+    sv = sub.add_parser("serve", help="serve the page on 127.0.0.1 so its «Send» buttons work; with --profile, the live server over the read model")
+    sv.add_argument("--port", type=int, default=None, help="single-board server only: the port (the profile server keeps its port in --settings)")
+    _profile_options(sv, default=None)
+    sv.add_argument("--settings", default=None, help="the file that keeps this server's port and secret (default: <data dir>/<profile>-server.json)")
+    sv.add_argument("--remote", nargs="?", const="auto", default=None, metavar="auto|IP",
+                    help="also listen, read only, on this machine's Tailscale address (auto: TABLERO_REMOTO_IP, else `tailscale ip -4`)")
+    sv.add_argument("--ingest-every", type=float, default=30.0, metavar="SECONDS", help="read new messages into the index this often; 0 turns it off")
+    sv.add_argument("--refresh-every", type=float, default=20.0, metavar="SECONDS", help="keep the board cache warm this often; 0 turns it off")
+    sv.add_argument("--print-link", action="store_true", help="print the local address with its secret and exit")
 
     ix = sub.add_parser("index", help="build or update the read model (SQLite) from the message files")
     _profile_options(ix)
@@ -190,7 +198,76 @@ def _profile(args):
     options = {"feeds": args.feeds, "db": args.db}
     if Path(args.board).is_file():
         options["board"] = args.board
+    for item in args.profile_option:
+        key, eq, value = item.partition("=")
+        if not eq or not key:
+            raise profiles.ProfileError(f"--profile-option wants KEY=VALUE, got {item!r}")
+        options[key] = value
     return profiles.load(args.profile, repo=args.repo, **options)
+
+
+def _run_serve(args) -> int:
+    """`serve --profile …`: the live server over the read model, on the secret path, loopback (and Tailscale read only)."""
+    from . import composition
+    from .infrastructure.sqlite import engine as eng
+    from .infrastructure.sqlite.ingest import IndexerBusy
+    from .interface.http import security, serve as http, tailscale
+    from .profiles import ProfileError
+    try:
+        profile = _profile(args)
+        settings_file = Path(args.settings) if args.settings else profiles_data_dir() / f"{profile.name}-server.json"
+        settings = http.load_or_create(settings_file)
+        if args.print_link:
+            print(f"http://127.0.0.1:{settings.port}/{settings.secret}/")
+            return 0
+        listeners = [security.Listener(bind="127.0.0.1", port=settings.port)]
+        if args.remote:
+            ip = tailscale.remote_ip(args.remote)
+            if not ip:
+                raise ProfileError("--remote needs a Tailscale address (100.64.0.0/10): is Tailscale installed and connected?")
+            name = tailscale.magicdns_name()
+            listeners.append(security.Listener(bind=ip, port=settings.port, remote=True, names=(name,) if name else ()))
+        parts = composition.build_http_parts(profile)
+        parts.queries.status()          # the read model must exist: fail now, not on the first request
+        tasks = []
+        if args.ingest_every > 0:
+            tasks.append(_ingest_task(composition, profile, args.ingest_every, IndexerBusy))
+        if parts.board is not None and args.refresh_every > 0:
+            tasks.append(_refresh_task(parts.board, args.refresh_every))
+        print(f"panoptic-board: serving {profile.name} on http://127.0.0.1:{settings.port}/<secret>/ "
+              f"(settings: {settings_file}; --print-link shows the address)" + (" + remote read only" if args.remote else ""), flush=True)
+        http.run_servers(lambda listener: composition.build_http_app(profile, secret=settings.secret, listener=listener, parts=parts),
+                         listeners, tasks=tasks)
+        return 0
+    except (ProfileError, eng.NoDatabase) as exc:
+        print(f"panoptic-board: {exc}", file=sys.stderr)
+        return 2
+
+
+def profiles_data_dir() -> Path:
+    from . import profiles
+    return profiles.data_dir()
+
+
+def _ingest_task(composition, profile, every, busy):  # pragma: no cover - a background loop
+    def task(stop):
+        indexer = composition.build_indexer(profile)
+        while not stop.wait(every):
+            try:
+                indexer.run(mode="incremental")
+            except busy:
+                pass
+            except Exception as exc:  # noqa: BLE001 - the server must outlive a bad file
+                print(f"panoptic-board: ingest failed: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+    return task
+
+
+def _refresh_task(board, every):  # pragma: no cover - a background loop
+    def task(stop):
+        board.refresh()
+        while not stop.wait(every):
+            board.refresh()
+    return task
 
 
 def _run_model(args) -> int:
@@ -244,6 +321,8 @@ def _run_model(args) -> int:
 def _run(args) -> int:
     if args.cmd in ("index", "mcp", "doctor"):
         return _run_model(args)
+    if args.cmd == "serve" and args.profile:
+        return _run_serve(args)
     path = Path(args.board)
     now, today = args.now, args.now[:10]
     if args.cmd == "init":
