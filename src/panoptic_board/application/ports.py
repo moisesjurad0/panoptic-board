@@ -1,0 +1,64 @@
+"""What the application needs from the outside world, as plain protocols. Adapters live in infrastructure and profiles."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Protocol, Sequence
+
+from ..domain.conversation.message import Message
+
+
+@dataclass(frozen=True)
+class SourceEntry:
+    """A message as read from its source, with the file facts the indexer needs to notice a rewrite."""
+    message: Message
+    mtime_ns: int
+    size: int
+
+
+class MessageSource(Protocol):
+    def list_seqs(self) -> list[int]:
+        """Every message sequence number that exists, ascending. Costly on a big folder: used to build, not per tick."""
+
+    def stat(self, seq: int) -> tuple[int, int] | None:
+        """(mtime_ns, size) of one message, or None when it does not exist. Cheap."""
+
+    def read(self, seq: int) -> SourceEntry | None:
+        """The message, or None when it is missing, still half written or not a message."""
+
+    def session_titles(self) -> dict[str, str]:
+        """A readable title for each session id the source knows (may be empty)."""
+
+
+class VisibilityPolicy(Protocol):
+    def shown(self, day_messages: Sequence[Message]) -> set[int]:
+        """The sequence numbers of one day's messages that the user-facing history shows."""
+
+
+@dataclass(frozen=True)
+class PendingSnapshot:
+    """The open questions and actions of a board, as the source has them right now."""
+    version: str
+    rows: list[dict] = field(default_factory=list)       # each: id, kind, grp, closed, since, data
+
+
+class PendingSource(Protocol):
+    def read(self) -> PendingSnapshot: ...
+
+
+class CardSource(Protocol):
+    def read(self) -> list[dict]:
+        """Each: id, estado, data."""
+
+
+class MessageIndex(Protocol):
+    """The read side over the indexed conversations. Implementations must never write."""
+
+    def search(self, q: str, limit: int, before: int | None) -> tuple[list[dict], int | None]: ...
+    def get_message(self, id: str, max_body: int) -> dict | None: ...
+    def get_thread(self, session_id: str, limit: int, before: int | None) -> tuple[list[dict], int | None]: ...
+    def get_day(self, day: str, limit: int, before: int | None) -> tuple[list[dict], int | None]: ...
+    def list_days(self) -> list[dict]: ...
+    def list_pending(self, kind: str | None, open_only: bool, limit: int) -> list[dict]: ...
+    def get_row(self, id: str) -> dict | None: ...
+    def list_cards(self, limit: int) -> list[dict]: ...
+    def status(self) -> dict: ...
