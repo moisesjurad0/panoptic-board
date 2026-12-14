@@ -5,6 +5,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+- `panoptic-board index`, `mcp` and `doctor`: a SQLite read model over a folder of `feed-N.md` conversation files (full-text search with FTS5, incremental and idempotent ingest, one writer at a time, atomic rebuild) and eight read-only MCP tools over it.
+- Profiles: the `generic` profile and the `panoptic_board.profiles` entry-point group for private ones.
+- Layer contracts (`import-linter`) and architecture tests that can fail; CI on Linux, macOS and Windows.
+
+### Fixed
+- `pyproject.toml` could not be built: `keywords` and `classifiers` had slid under `[project.optional-dependencies]`.
+- The board file and the tray were not locked on Windows; concurrent writers could lose a row (one lock for every system, `infrastructure/locks.py`).
+- The local server answered a refused `POST` without reading its body, which reset the connection on Windows (a flaky test).
+
 ## [0.2.0] - 2026-12-06
 
 ### Added

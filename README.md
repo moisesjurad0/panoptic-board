@@ -200,6 +200,9 @@ synthetic numbers.
 | `line` | Print the board line: `1 decisions open, 2 running, 2 actions for you, 2 unread` |
 | `build [--out site/index.html]` | Render the page |
 | `serve [--port N]` | Serve the page on 127.0.0.1 so its «Send» buttons work |
+| `index --feeds DIR [--db FILE] [--rebuild] [--timing] [--incremental]` | Build or update the read model (SQLite, full-text search) from a folder of `feed-N.md` conversation files |
+| `mcp --feeds DIR [--db FILE] [--selftest]` | Serve read-only tools over stdio so an agent can search the chats and list pending rows |
+| `doctor --feeds DIR [--projections] [--integrity]` | What each projection last did; SQLite's own check plus the text index against the messages |
 
 Global options: `--board PATH` (default `./board.json`) and `--git`, which commits the board file
 **and only it** after each write. Git is off by default.
@@ -212,6 +215,17 @@ command exits with code `2` and a message that says why. Point your agents at th
 letting them edit the JSON, and the board stays trustworthy.
 
 Add `board.json.lock`, `board.answers.jsonl` and `board.server.json` to your `.gitignore`.
+
+### The read model and the MCP tools
+
+`index` projects a folder of `feed-N.md` files (a small header between `---` rules, then the text) into a SQLite file
+kept **outside** your repository (`%LOCALAPPDATA%\panoptic-board` on Windows, `~/.local/share/panoptic-board` elsewhere,
+or `PANOPTIC_BOARD_DATA`). It is a projection: delete it and `index --rebuild` makes it again. Only one indexer
+writes at a time; a second one says so and leaves. `mcp` serves eight read-only tools over a read-only connection
+(`search_messages`, `get_message`, `get_thread`, `get_day`, `list_pending`, `get_row`, `list_cards`, `chat_status`);
+answers are capped in rows and bytes and say how to continue. Register it with, for example,
+`claude mcp add panoptic-chats -- python -m panoptic_board mcp --feeds <folder>`.
+A private setup can plug its own data in with a profile package registered under the `panoptic_board.profiles` entry-point group.
 
 ## Using it with agents
 
