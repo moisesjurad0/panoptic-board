@@ -281,7 +281,7 @@ def _ingest_task(composition, profile, bus, cadence, busy):  # pragma: no cover 
             """The next feeds are not there (a `stat` each, a fraction of a millisecond): the indexer need not be opened."""
             top = mark["top"]
             return top is not None and not any(profile.message_source.stat(top + k) for k in range(1, 6))
-        run_loop(ChatsWatch(run, bus, on_error=_say("ingest"), quiet=quiet, max_quiet=60.0).step, cadence, bus, stop, on_error=_say("ingest"))
+        run_loop(ChatsWatch(run, bus, on_error=_say("ingest"), quiet=quiet, max_quiet=120.0).step, cadence, bus, stop, on_error=_say("ingest"))
     return task
 
 
