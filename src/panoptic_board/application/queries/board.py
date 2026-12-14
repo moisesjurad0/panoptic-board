@@ -65,7 +65,7 @@ class _Failure:
 
 class BoardService:
     def __init__(self, source: BoardSource, *, now: Callable[[], str] | None = None, clock: Callable[[], float] = time.monotonic,
-                 retry_after: float = 30.0, full_every: float = 300.0):
+                 retry_after: float = 30.0, full_every: float = 600.0):
         self.source = source
         self._now = now or (lambda: datetime.now().strftime("%Y-%m-%d %H:%M"))
         self._clock = clock
