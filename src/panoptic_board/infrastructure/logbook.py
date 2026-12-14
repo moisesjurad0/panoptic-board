@@ -39,6 +39,20 @@ class Logbook:
             self._handler.close()
 
 
+class LogbookHandler(logging.Handler):
+    """Sends what a library logs (uvicorn's warnings and errors) to the logbook, as lines of its own."""
+
+    def __init__(self, book: "Logbook", level: int = logging.WARNING):
+        super().__init__(level)
+        self._book = book
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            self._book.event("error" if record.levelno >= logging.ERROR else "warning", "log", source=record.name, text=record.getMessage()[:500])
+        except Exception:                      # noqa: BLE001
+            pass
+
+
 class NoLog:
     """What the server uses when no log file is asked for: the events go nowhere."""
 

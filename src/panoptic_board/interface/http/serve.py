@@ -8,7 +8,9 @@ from .security import Listener
 
 def uvicorn_config(app, listener: Listener) -> uvicorn.Config:
     """The request line holds the secret, so there is no access log; and no `Server` header to say what answers."""
-    return uvicorn.Config(app, host=listener.bind, port=listener.port, access_log=False, log_level="warning",
+    # `log_config=None`: uvicorn's own logging setup asks the stream whether it is a terminal, and under pythonw (the scheduled task)
+    # there is no stream, so the server died at start. The level still applies; where the messages go is the server's own log.
+    return uvicorn.Config(app, host=listener.bind, port=listener.port, access_log=False, log_level="warning", log_config=None,
                           server_header=False, date_header=False, lifespan="off", ws="none")
 
 

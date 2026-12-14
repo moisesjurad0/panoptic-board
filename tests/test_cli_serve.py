@@ -285,3 +285,19 @@ def test_the_chat_recheck_is_an_option_and_defaults_to_five_minutes(setup, monke
     assert seen["recheck"] == 300.0
     run(capsys, "serve", *opts, "--ingest-recheck", "60")
     assert seen["recheck"] == 60.0
+
+
+def test_what_uvicorn_warns_goes_to_the_server_log_when_there_is_one(tmp_path):
+    import logging
+    from panoptic_board.infrastructure.logbook import Logbook, LogbookHandler
+    book = Logbook(tmp_path / "s.log")
+    logger = logging.getLogger("uvicorn.error.test")
+    handler = LogbookHandler(book)
+    logger.addHandler(handler)
+    try:
+        logger.warning("Invalid HTTP request received.")
+        logger.info("noise below the level")
+    finally:
+        logger.removeHandler(handler)
+    rows = lines(tmp_path / "s.log")
+    assert [(r["level"], r["text"]) for r in rows] == [("warning", "Invalid HTTP request received.")]

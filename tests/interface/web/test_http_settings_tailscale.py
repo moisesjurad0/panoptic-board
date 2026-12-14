@@ -83,3 +83,22 @@ def test_the_link_uses_the_name_when_there_is_one():
     ok = json.dumps({"Self": {"DNSName": "mac.tail1.ts.net."}})
     assert tailscale.link_host("100.64.0.1", run=lambda c: ok) == "mac.tail1.ts.net"
     assert tailscale.link_host("100.64.0.1", run=lambda c: "garbage") == "100.64.0.1"
+
+
+# ---------------------------------------------------------------- under pythonw (the scheduled task) there is no stdout and no stderr
+def test_the_server_configures_itself_when_there_is_no_console(tmp_path):
+    """uvicorn's default logging asks the stream if it is a terminal: with `sys.stderr` None (pythonw) that raised
+    «Unable to configure formatter 'default'» and the server died at start. The rehearsal of the cut-over found it."""
+    import subprocess
+    import sys
+    code = (
+        "import sys\n"
+        "sys.stdout = sys.stderr = None\n"
+        "from panoptic_board.interface.http import security, serve\n"
+        "from fastapi import FastAPI\n"
+        "cfg = serve.uvicorn_config(FastAPI(), security.Listener(bind='127.0.0.1', port=23456))\n"
+        "assert cfg.log_config is None\n"
+        "open(sys.argv[1], 'w').write('ok')\n")
+    out = tmp_path / "done.txt"
+    done = subprocess.run([sys.executable, "-c", code, str(out)], capture_output=True, text=True)
+    assert done.returncode == 0 and out.read_text() == "ok", done.stderr[-400:]

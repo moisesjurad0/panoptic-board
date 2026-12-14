@@ -247,6 +247,11 @@ def _run_serve(args) -> int:
             listeners.append(security.Listener(bind=ip, port=settings.port, remote=True, names=(name,) if name else ()))
         from .infrastructure.logbook import Logbook, NoLog
         book = Logbook(args.log) if args.log else NoLog()
+        if args.log:
+            import logging
+            from .infrastructure.logbook import LogbookHandler
+            for name in ("uvicorn", "uvicorn.error"):
+                logging.getLogger(name).addHandler(LogbookHandler(book))
         parts = composition.build_http_parts(profile)
         parts.queries.status()          # the read model must exist: fail now, not on the first request
         tasks = []
