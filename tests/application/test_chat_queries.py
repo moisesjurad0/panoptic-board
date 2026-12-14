@@ -149,3 +149,39 @@ def test_the_day_view_query_returns_the_shape_with_a_cursor(q):
 def test_the_history_index_query_names_untitled_sessions_by_their_short_id(q):
     out = q[0].history_index("2026-12-13 10:00")
     assert out["total"] == 9 and out["sesiones"] == [{"nombre": "abcdefgh", "carpeta": "C:/x", "n": 9, "dias": ["2026-12-12"]}]
+
+
+class _NoticePresenter:
+    """A profile's presenter: it decides who a message is and what its title and text are; the session label stays the index's."""
+
+    def present(self, item):
+        if item["text"].startswith("<aviso>"):
+            return {"who": "aviso", "title": "Un aviso", "text": item["text"][7:]}
+        return {"who": "moises" if item.get("type") == "moises" else "opus", "title": "", "text": item["text"]}
+
+
+def test_a_profile_presenter_decides_who_title_and_text_of_each_row():
+    items = [{"seq": 2, "id": "feed-2", "ts": "2026-12-12T05:22:00.000000-05:00", "type": "moises", "session_id": "s1",
+              "text": "<aviso>tarea lista", "session_title": "Mi sesión"},
+             {"seq": 1, "id": "feed-1", "ts": "2026-12-12T05:20:00.000000-05:00", "type": "moises", "session_id": "s1",
+              "text": "hola", "session_title": "Mi sesión"}]
+    view = view_models.day_view("2026-12-12", items, _NoticePresenter())
+    assert view["mensajes"] == [
+        {"id": 2, "t": "12-12 05:22", "who": "aviso", "title": "Un aviso", "text": "tarea lista", "sesion": "Mi sesión"},
+        {"id": 1, "t": "12-12 05:20", "who": "moises", "title": "", "text": "hola", "sesion": "Mi sesión"}]
+
+
+def test_a_presenter_can_add_a_field_to_a_row_and_the_truncation_mark_survives():
+    class Late:
+        def present(self, item):
+            return {"who": "moises", "title": "", "text": item["text"], "tarde": True}
+    items = [{"seq": 1, "id": "feed-1", "ts": "2026-12-12T05:20:00.000000-05:00", "type": "moises", "session_id": "s", "text": "x",
+              "session_title": None, "truncated": True}]
+    row = view_models.day_view("2026-12-12", items, Late())["mensajes"][0]
+    assert row["tarde"] is True and row["truncado"] is True and row["sesion"] == "s"
+
+
+def test_the_day_query_uses_the_presenter_it_was_built_with():
+    out = ChatQueries(FakeIndex(), presenter=_NoticePresenter()).get_day("2026-12-12", limit=1)
+    assert out["mensajes"][0]["who"] == "opus"           # the fake rows are type «nota», and a presenter was consulted without breaking the shape
+    assert set(out["mensajes"][0]) == {"id", "t", "who", "title", "text", "sesion"}

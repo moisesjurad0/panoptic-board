@@ -54,3 +54,19 @@ def test_a_profile_from_an_installed_package_is_found_by_entry_point(monkeypatch
 def test_the_public_package_has_no_dependency_on_a_private_profile():
     import panoptic_board.profiles as module
     assert "warroom" not in Path(module.__file__).read_text(encoding="utf-8").lower().replace("warroom\"", "")
+
+
+def test_a_profile_may_carry_a_message_presenter_and_the_queries_use_it(tmp_path):
+    from panoptic_board.composition import build_indexer, build_queries
+    from tests.feedkit import Feeds
+
+    class Loud:
+        def present(self, item):
+            return {"who": "aviso", "title": "T", "text": item["text"].upper()}
+
+    (tmp_path / "feeds").mkdir()
+    Feeds(tmp_path / "feeds").write(1, body="hola", ts="2026-12-12T05:00:00.000000-05:00")
+    p = profiles.Profile(name="x", db_path=tmp_path / "p.sqlite", message_source=MarkdownFeedSource(tmp_path / "feeds"), presenter=Loud())
+    build_indexer(p).run("full")
+    row = build_queries(p).get_day("2026-12-12")["mensajes"][0]
+    assert (row["who"], row["title"], row["text"]) == ("aviso", "T", "HOLA")

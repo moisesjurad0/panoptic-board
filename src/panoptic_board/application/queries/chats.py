@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import re
 
-from ..ports import MessageIndex
+from ..ports import MessageIndex, MessagePresenter
 from . import view_models
 
 DEFAULT_LIMIT = 20
@@ -49,8 +49,9 @@ def _fit(items: list[dict], budget: int = MAX_BYTES) -> tuple[list[dict], bool]:
 
 
 class ChatQueries:
-    def __init__(self, index: MessageIndex):
+    def __init__(self, index: MessageIndex, presenter: MessagePresenter | None = None):
         self.index = index
+        self.presenter = presenter
 
     def _paged(self, items, nxt) -> dict:
         kept, cut = _fit(items)
@@ -79,7 +80,7 @@ class ChatQueries:
             raise InvalidQuery("el día debe ser AAAA-MM-DD")
         items, nxt = self.index.get_day(day, _limit(limit), before)
         paged = self._paged(items, nxt)
-        view = view_models.day_view(day, paged["items"])
+        view = view_models.day_view(day, paged["items"], self.presenter)
         return {**view, "next": paged["next"], "truncated": paged["truncated"]}
 
     def list_days(self) -> list[dict]:

@@ -34,6 +34,12 @@ class VisibilityPolicy(Protocol):
         """The sequence numbers of one day's messages that the user-facing history shows."""
 
 
+class MessagePresenter(Protocol):
+    def present(self, item: dict) -> dict:
+        """How one indexed message reads on the history page: `who`, `title` and `text`, plus any mark the profile knows
+        (it is carried to the row as it is). `item` is the index row (`type`, `text`, `session_id`, ...)."""
+
+
 @dataclass(frozen=True)
 class PendingSnapshot:
     """The open questions and actions of a board, as the source has them right now."""

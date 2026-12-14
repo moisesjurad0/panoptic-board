@@ -6,6 +6,7 @@ injects into the user's turn are classified by the profile that knows them, not 
 from __future__ import annotations
 
 from ...domain.shared import timestamp
+from ..ports import MessagePresenter
 
 
 def _who(item: dict) -> str:
@@ -16,11 +17,21 @@ def _session(item: dict) -> str:
     return item.get("session_title") or (item.get("session_id") or "")[:8] or "sin sesión"
 
 
-def day_view(day: str, items: list[dict]) -> dict:
+class PlainPresenter:
+    """What a message is when no profile knows better: the user's own words, or the assistant's."""
+
+    def present(self, item: dict) -> dict:
+        return {"who": _who(item), "title": "", "text": item["text"]}
+
+
+def day_view(day: str, items: list[dict], presenter: MessagePresenter | None = None) -> dict:
+    presenter = presenter or PlainPresenter()
     rows = []
     for item in items:
-        row = {"id": item["seq"], "t": timestamp.parse(item["ts"]).strftime("%d-%m %H:%M"), "who": _who(item),
-               "title": "", "text": item["text"], "sesion": _session(item)}
+        shown = presenter.present(item)
+        row = {"id": item["seq"], "t": timestamp.parse(item["ts"]).strftime("%d-%m %H:%M"), "who": shown["who"],
+               "title": shown["title"], "text": shown["text"], "sesion": _session(item),
+               **{k: v for k, v in shown.items() if k not in ("who", "title", "text")}}
         if item.get("truncated"):
             row["truncado"] = True
         rows.append(row)

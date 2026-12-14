@@ -18,7 +18,7 @@ def build_indexer(profile: Profile, **options) -> Indexer:
 
 def build_queries(profile: Profile) -> ChatQueries:
     """Read-only handlers over the profile's index. The connection is opened `mode=ro`: these handlers cannot write."""
-    return ChatQueries(SqliteMessageIndex(open_readonly(profile.db_path)))
+    return ChatQueries(SqliteMessageIndex(open_readonly(profile.db_path)), profile.presenter)
 
 
 @dataclass(frozen=True)
