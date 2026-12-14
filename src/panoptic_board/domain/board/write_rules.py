@@ -1,8 +1,7 @@
 """The rules every write of the board obeys, whatever file or format it lives in.
 
 A write moves the version by exactly one, changes one row (or only appends one), and addresses a row by an id that
-resolves exactly once. These are pure functions over plain values: the file stores (board.json here, the private
-`pendientes-datos.js` elsewhere) check their own bytes with them, so the two cannot drift apart.
+resolves exactly once. These are pure functions over plain values: every file store (board.json here, any other format elsewhere) checks its own bytes with them, so two stores cannot drift apart.
 """
 from __future__ import annotations
 
