@@ -159,6 +159,9 @@ def _parser() -> argparse.ArgumentParser:
     sv.add_argument("--refresh-every", type=float, default=10.0, metavar="SECONDS", help="follow the board this often while no page listens; 0 turns it off")
     sv.add_argument("--live-every", type=float, default=0.5, metavar="SECONDS", help="follow the board this often while a page listens to /api/v1/events (a look costs a few file stats)")
     sv.add_argument("--ingest-live-every", type=float, default=2.0, metavar="SECONDS", help="read new messages this often while a page listens (a look opens the index)")
+    sv.add_argument("--ingest-recheck", type=float, default=300.0, metavar="SECONDS",
+                    help="look at the index this often even when no new message shows (feeds that were half written or landed late); a look opens the index")
+    sv.add_argument("--log", metavar="FILE", help="write the server's own events (start, stop, errors) to this file as JSON lines, rotating 5 MB x 3 (no console under pythonw)")
     sv.add_argument("--framing", choices=("vscode", "none", "any"), default="vscode",
                     help="who may put the served page in a frame: vscode (the Simple Browser; default), none, or any")
     sv.add_argument("--print-link", action="store_true", help="print the local address with its secret and exit")
@@ -242,18 +245,27 @@ def _run_serve(args) -> int:
                 raise ProfileError("--remote needs a Tailscale address (100.64.0.0/10): is Tailscale installed and connected?")
             name = tailscale.magicdns_name()
             listeners.append(security.Listener(bind=ip, port=settings.port, remote=True, names=(name,) if name else ()))
+        from .infrastructure.logbook import Logbook, NoLog
+        book = Logbook(args.log) if args.log else NoLog()
         parts = composition.build_http_parts(profile)
         parts.queries.status()          # the read model must exist: fail now, not on the first request
         tasks = []
         if args.ingest_every > 0:
-            tasks.append(_ingest_task(composition, profile, parts.bus, Cadence(args.ingest_live_every, args.ingest_every), IndexerBusy))
+            tasks.append(_ingest_task(composition, profile, parts.bus, Cadence(args.ingest_live_every, args.ingest_every), IndexerBusy,
+                                      recheck=args.ingest_recheck, book=book))
         if parts.board is not None and args.refresh_every > 0:
-            tasks.append(_refresh_task(parts.board, parts.bus, Cadence(args.live_every, args.refresh_every)))
+            tasks.append(_refresh_task(parts.board, parts.bus, Cadence(args.live_every, args.refresh_every), book=book))
         print(f"panoptic-board: serving {profile.name} on http://127.0.0.1:{settings.port}/<secret>/ "
               f"(settings: {settings_file}; --print-link shows the address)" + (" + remote read only" if args.remote else ""), flush=True)
-        http.run_servers(lambda listener: composition.build_http_app(profile, secret=settings.secret, listener=listener, parts=parts,
-                                                                       framing=args.framing),
-                         listeners, tasks=tasks, on_stop=[parts.bus.close])
+        book.event("info", "start", profile=profile.name, port=settings.port, remote=bool(args.remote), version=_version())
+        try:
+            http.run_servers(lambda listener: composition.build_http_app(profile, secret=settings.secret, listener=listener, parts=parts,
+                                                                           framing=args.framing),
+                             listeners, tasks=tasks, on_stop=[parts.bus.close])
+        except BaseException as exc:
+            book.event("error", "crash", error=f"{type(exc).__name__}: {exc}")
+            raise
+        book.event("info", "stop")
         return 0
     except (ProfileError, eng.NoDatabase) as exc:
         print(f"panoptic-board: {exc}", file=sys.stderr)
@@ -265,13 +277,23 @@ def profiles_data_dir() -> Path:
     return profiles.data_dir()
 
 
-def _say(what):
+def _version() -> str:
+    try:
+        from importlib import metadata
+        return metadata.version("panoptic-board")
+    except Exception:  # noqa: BLE001
+        return "unknown"
+
+
+def _say(what, book=None):
     def on_error(exc):  # pragma: no cover - a log line
+        if book is not None:
+            book.event("error", f"{what} failed", error=f"{type(exc).__name__}: {exc}")
         print(f"panoptic-board: {what} failed: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
     return on_error
 
 
-def _ingest_task(composition, profile, bus, cadence, busy):  # pragma: no cover - a background loop
+def _ingest_task(composition, profile, bus, cadence, busy, recheck: float = 120.0, book=None):  # pragma: no cover - a background loop
     from .application.live import ChatsWatch, run_loop
 
     def task(stop):
@@ -291,15 +313,15 @@ def _ingest_task(composition, profile, bus, cadence, busy):  # pragma: no cover 
             """The next feeds are not there (a `stat` each, a fraction of a millisecond): the indexer need not be opened."""
             top = mark["top"]
             return top is not None and not any(profile.message_source.stat(top + k) for k in range(1, 6))
-        run_loop(ChatsWatch(run, bus, on_error=_say("ingest"), quiet=quiet, max_quiet=120.0).step, cadence, bus, stop, on_error=_say("ingest"))
+        run_loop(ChatsWatch(run, bus, on_error=_say("ingest", book), quiet=quiet, max_quiet=recheck).step, cadence, bus, stop, on_error=_say("ingest", book))
     return task
 
 
-def _refresh_task(board, bus, cadence):  # pragma: no cover - a background loop
+def _refresh_task(board, bus, cadence, book=None):  # pragma: no cover - a background loop
     from .application.live import BoardWatch, run_loop
 
     def task(stop):
-        run_loop(BoardWatch(board, bus).step, cadence, bus, stop, on_error=_say("board"))
+        run_loop(BoardWatch(board, bus).step, cadence, bus, stop, on_error=_say("board", book))
     return task
 
 

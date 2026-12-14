@@ -229,3 +229,59 @@ def test_run_servers_calls_what_must_happen_on_stop(monkeypatch):
     monkeypatch.setattr(serve, "make_server", lambda app, listener: Srv())
     serve.run_servers(lambda listener: None, [security.Listener(bind="127.0.0.1", port=40000)], on_stop=[lambda: calls.append("stopped")])
     assert calls == ["ran", "stopped"]
+
+
+# ---------------------------------------------------------------- the server's own log: under pythonw there is no console, so a stopped server must leave a trace
+def lines(path):
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def test_serve_writes_a_start_and_a_stop_line_to_its_log_and_never_the_secret(setup, monkeypatch, capsys):
+    tmp, opts = setup
+    log = tmp / "logs" / "servidor.log"
+    monkeypatch.setattr(serve, "run_servers", lambda build, listeners, **kw: None)
+    code, _, _ = run(capsys, "serve", *opts, "--log", str(log))
+    secret = json.loads((tmp / "s.json").read_text(encoding="utf-8"))["secret"]
+    rows = lines(log)
+    assert code == 0 and [r["msg"] for r in rows] == ["start", "stop"] and rows[0]["profile"] == "generic" and rows[0]["pid"] > 0
+    assert secret not in log.read_text(encoding="utf-8") and all({"ts", "level", "msg"} <= set(r) for r in rows)
+
+
+def test_a_server_that_dies_with_an_error_leaves_the_error_in_the_log_too(setup, monkeypatch, capsys):
+    tmp, opts = setup
+    log = tmp / "servidor.log"
+
+    def boom(build, listeners, **kw):
+        raise RuntimeError("port taken")
+    monkeypatch.setattr(serve, "run_servers", boom)
+    with pytest.raises(RuntimeError):
+        run(capsys, "serve", *opts, "--log", str(log))
+    rows = lines(log)
+    assert [r["msg"] for r in rows] == ["start", "crash"] and "port taken" in rows[1]["error"]
+
+
+def test_the_log_rotates_so_it_never_grows_without_bound(tmp_path):
+    from panoptic_board.infrastructure.logbook import Logbook
+    book = Logbook(tmp_path / "s.log", max_bytes=2000, keep=2)
+    for i in range(200):
+        book.event("info", "tick", n=i, pad="x" * 40)
+    names = sorted(p.name for p in tmp_path.iterdir())
+    assert names == ["s.log", "s.log.1", "s.log.2"] and all(p.stat().st_size < 4000 for p in tmp_path.iterdir())
+
+
+def test_a_log_that_cannot_be_written_never_stops_the_server(tmp_path):
+    from panoptic_board.infrastructure.logbook import Logbook
+    blocker = tmp_path / "file"
+    blocker.write_text("x", encoding="utf-8")
+    Logbook(blocker / "inside" / "s.log").event("info", "start")          # the folder cannot exist: nothing is raised
+
+
+def test_the_chat_recheck_is_an_option_and_defaults_to_five_minutes(setup, monkeypatch, capsys):
+    _, opts = setup
+    seen = {}
+    monkeypatch.setattr(cli, "_ingest_task", lambda composition, profile, bus, cadence, busy, **kw: seen.update(kw) or (lambda stop: None))
+    monkeypatch.setattr(serve, "run_servers", lambda build, listeners, **kw: None)
+    run(capsys, "serve", *opts)
+    assert seen["recheck"] == 300.0
+    run(capsys, "serve", *opts, "--ingest-recheck", "60")
+    assert seen["recheck"] == 60.0
