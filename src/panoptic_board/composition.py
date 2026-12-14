@@ -30,11 +30,12 @@ class HttpParts:
     bus: EventBus | None = None
     page: object | None = None
     assets: object | None = None
+    usage: object | None = None
 
 
 def build_http_parts(profile: Profile) -> HttpParts:
     return HttpParts(build_queries(profile), BoardService(profile.board) if profile.board is not None else None, profile.tray,
-                     EventBus(), profile.page, profile.assets)
+                     EventBus(), profile.page, profile.assets, profile.usage)
 
 
 def build_http_app(profile: Profile, *, secret: str, listener, parts: HttpParts | None = None, framing: str = "vscode"):
@@ -42,4 +43,4 @@ def build_http_app(profile: Profile, *, secret: str, listener, parts: HttpParts 
     from .interface.http.app import create_app
     parts = parts or build_http_parts(profile)
     return create_app(secret=secret, listener=listener, queries=parts.queries, board=parts.board, tray=parts.tray, bus=parts.bus,
-                      page=parts.page, assets=parts.assets, framing=framing)
+                      page=parts.page, assets=parts.assets, usage=parts.usage, framing=framing)

@@ -20,6 +20,7 @@ from urllib.parse import quote
 TAILSCALE_NET = ipaddress.ip_network("100.64.0.0/10")        # the only addresses Tailscale hands out (CGNAT range)
 LOOPBACK = "127.0.0.1"
 MAX_BODY = 16 * 1024
+BODY_LIMITS = {"/telemetria": 256 * 1024}                      # the usage batches of the page are bigger than an answer
 READ_VERBS = frozenset({"GET", "HEAD", "OPTIONS"})
 TRAY_PATHS = frozenset({"/api/v1/answers", "/respuestas", "/envios"})      # the tray is not the board: never over the tailnet
 _LOCAL_ORIGIN = re.compile(r"http://(?:127\.0\.0\.1|localhost)(?::[0-9]{1,5})?")
@@ -106,12 +107,13 @@ class Gate:
             await out.preflight()
             return
         if method == "POST":
-            bad = self._post_problem(headers)
+            limit = BODY_LIMITS.get(verdict, MAX_BODY)
+            bad = self._post_problem(headers, limit)
             if bad:
                 await out.reply(bad)
                 return
         try:
-            await self.app(scope, self._limited(receive) if method == "POST" else receive, out)
+            await self.app(scope, self._limited(receive, limit) if method == "POST" else receive, out)
         except _BodyTooLarge:
             if not out.started:
                 await out.reply(413)
@@ -152,7 +154,7 @@ class Gate:
             return None
         return slash + rest if slash else "/"
 
-    def _post_problem(self, headers) -> int | None:
+    def _post_problem(self, headers, limit: int = MAX_BODY) -> int | None:
         types = _header(headers, b"content-type")
         if len(types) != 1 or types[0].split(";")[0].strip().lower() != "application/json":
             return 415
@@ -162,12 +164,12 @@ class Gate:
                 size = int(lengths[0])
             except ValueError:
                 return 400
-            if size > MAX_BODY:
+            if size > limit:
                 return 413
         return None
 
     @staticmethod
-    def _limited(receive):
+    def _limited(receive, limit: int = MAX_BODY):
         seen = 0
 
         async def limited():
@@ -175,7 +177,7 @@ class Gate:
             message = await receive()
             if message["type"] == "http.request":
                 seen += len(message.get("body", b""))
-                if seen > MAX_BODY:
+                if seen > limit:
                     raise _BodyTooLarge
             return message
         return limited

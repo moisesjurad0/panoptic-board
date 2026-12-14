@@ -19,7 +19,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from ...application.events import EventBus, TooManyClients
-from ...application.ports import AnswerTray, AssetSource, PageShell
+from ...application.ports import AnswerTray, AssetSource, PageShell, UsageLog
 from ...application.queries.board import BoardService, BoardUnavailable
 from ...application.queries.chats import ChatQueries, InvalidQuery
 from . import shell
@@ -99,7 +99,7 @@ def _not_found() -> Response:
 def create_app(*, secret: str, listener: Listener, queries: ChatQueries, board: BoardService | None = None,
                tray: AnswerTray | None = None, now: Callable[[], str] | None = None, bus: EventBus | None = None,
                page: PageShell | None = None, heartbeat: float = 15.0, framing: str = "vscode",
-               assets: AssetSource | None = None) -> FastAPI:
+               assets: AssetSource | None = None, usage: UsageLog | None = None) -> FastAPI:
     page_headers = shell.page_headers(framing)           # an unknown framing stops the start, not the first request
     stamp = now or (lambda: datetime.now().strftime("%Y-%m-%d %H:%M"))
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False, title="panoptic-board")
@@ -261,6 +261,28 @@ def create_app(*, secret: str, listener: Listener, queries: ChatQueries, board: 
             app.add_api_route(path, take_answer, methods=["POST"])
         for path in ("/api/v1/answers", "/envios"):
             app.add_api_route(path, list_answers, methods=_READ)
+
+    # ---- the page's usage figures: it posts batches and reads a summary (the tailnet may read, never write: the gate sees to the verb)
+    if usage is not None:
+        async def take_usage(request: Request):
+            try:
+                body = json.loads(await request.body())
+                events = body.get("eventos") if isinstance(body, dict) else None
+                if not isinstance(events, list):
+                    raise ValueError("eventos")
+                return await anyio.to_thread.run_sync(usage.append, events, stamp())
+            except (ValueError, AttributeError):
+                return fail(400, "the batch is not valid")
+
+        def usage_summary(dias: str | None = None):
+            if dias is None:
+                dias = "30"
+            if not re.fullmatch(r"[0-9]{1,3}", dias) or not 1 <= int(dias) <= 366:
+                return fail(400, "dias must be between 1 and 366")
+            return usage.summary(int(dias), stamp())
+
+        app.add_api_route("/telemetria", take_usage, methods=["POST"])
+        app.add_api_route("/telemetria", usage_summary, methods=_READ)
 
     # ---- the files the page asks for beside itself: the last route, so every named one above wins
     if assets is not None:

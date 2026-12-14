@@ -120,6 +120,15 @@ class AssetSource(Protocol):
     def lookup(self, name: str) -> Asset | None: ...
 
 
+class UsageLog(Protocol):
+    """The page's own usage figures: batches of events in, a summary of the last days out. The profile owns the format and the privacy rule."""
+
+    def append(self, events: list, now: str) -> dict:
+        """Stores a batch and says what it took (`{"guardados": n, "rechazados": n}`); ValueError when the batch itself is not acceptable."""
+
+    def summary(self, days: int, now: str) -> dict: ...
+
+
 class PageShell(Protocol):
     """The board's own page, filled with the model the server holds (the same model `/api/v1/board` answers)."""
 
