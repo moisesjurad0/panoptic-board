@@ -66,5 +66,7 @@ def test_a_board_writer_and_a_tray_writer_at_the_same_time_do_not_disturb_each_o
     model.add_row(b, "decision", "DB-INDEX", "ORBIT-API", "Add the index?", "2026-03-01")
     store.save(board, b, NOW)
     answers = tray.path_for(board)
-    finish([spawn(WRITER, board, "w", N), spawn(ANSWERER, answers, "t", N)])
-    assert store.load(board)["version"] == 1 + N and len(tray.states(answers)) == N
+    # two writers per file, so that each file's own lock is what keeps them apart: with a lock removed, this test fails
+    finish([spawn(WRITER, board, "w1", N), spawn(WRITER, board, "w2", N), spawn(ANSWERER, answers, "t1", N), spawn(ANSWERER, answers, "t2", N)])
+    assert store.load(board)["version"] == 1 + 2 * N and len(tray.states(answers)) == 2 * N
+    assert len(answers.read_text(encoding="utf-8").splitlines()) == 2 * N
