@@ -267,12 +267,21 @@ def _ingest_task(composition, profile, bus, cadence, busy):  # pragma: no cover 
     def task(stop):
         indexer = composition.build_indexer(profile)
 
+        mark = {"top": None}
+
         def run():
             try:
-                return indexer.run(mode="incremental")
+                report = indexer.run(mode="incremental")
             except busy:
                 return None
-        run_loop(ChatsWatch(run, bus, on_error=_say("ingest")).step, cadence, bus, stop, on_error=_say("ingest"))
+            mark["top"] = report.watermark
+            return report
+
+        def quiet():
+            """The next feeds are not there (a `stat` each, a fraction of a millisecond): the indexer need not be opened."""
+            top = mark["top"]
+            return top is not None and not any(profile.message_source.stat(top + k) for k in range(1, 6))
+        run_loop(ChatsWatch(run, bus, on_error=_say("ingest"), quiet=quiet).step, cadence, bus, stop, on_error=_say("ingest"))
     return task
 
 

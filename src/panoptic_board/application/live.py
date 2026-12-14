@@ -6,6 +6,7 @@ The pace is fast while a page listens (the page is waiting for the change) and s
 """
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from typing import Callable
 
@@ -35,12 +36,22 @@ class BoardWatch:
 
 
 class ChatsWatch:
-    """Announces each day the indexer touched, with the last message id. `run` returns the indexer's report, or None when busy."""
+    """Announces each day the indexer touched, with the last message id. `run` returns the indexer's report, or None when busy.
 
-    def __init__(self, run: Callable[[], object | None], bus: EventBus, on_error: Callable[[Exception], None] | None = None):
+    A look at the indexer is costly (it opens the database), so when `quiet()` says the next file is not there the look is
+    skipped, except every `max_quiet` seconds: the indexer also re-reads feeds that were half written and looks below its
+    watermark for feeds that landed late, and neither shows in the cheap question."""
+
+    def __init__(self, run: Callable[[], object | None], bus: EventBus, on_error: Callable[[Exception], None] | None = None,
+                 quiet: Callable[[], bool] | None = None, max_quiet: float = 30.0, clock: Callable[[], float] = time.monotonic):
         self._run, self._bus, self._on_error = run, bus, on_error
+        self._quiet, self._max_quiet, self._clock, self._last = quiet, max_quiet, clock, None
 
     def step(self) -> None:
+        now = self._clock()
+        if self._quiet is not None and self._last is not None and now - self._last < self._max_quiet and self._quiet():
+            return
+        self._last = now
         try:
             report = self._run()
         except Exception as exc:  # noqa: BLE001 - a bad file must not end the watch

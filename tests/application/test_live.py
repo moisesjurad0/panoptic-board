@@ -62,6 +62,29 @@ def test_a_busy_indexer_or_a_crash_is_not_an_event_and_does_not_stop_the_watch()
     assert drain(sub) == [] and len(problems) == 1
 
 
+def test_the_chats_watch_does_not_open_the_indexer_while_nothing_new_is_there_but_looks_again_after_the_quiet_period():
+    """A look at the indexer costs about 80 ms (it opens the database); the cheap question «is the next file there?» costs a stat."""
+    bus, runs, now = EventBus(), [], {"t": 0.0}
+    news = {"there": False}
+    watch = ChatsWatch(lambda: runs.append(1) or SimpleNamespace(added=0, updated=0, days=[], watermark=1), bus,
+                       quiet=lambda: not news["there"], max_quiet=30.0, clock=lambda: now["t"])
+    watch.step()                                      # the first look always happens: nothing is known yet
+    assert len(runs) == 1
+    now["t"] = 10.0
+    watch.step(); watch.step()
+    assert len(runs) == 1                              # quiet: the indexer stays closed
+    news["there"] = True
+    watch.step()
+    assert len(runs) == 2                              # the next file is there
+    news["there"] = False
+    now["t"] = 39.0
+    watch.step()
+    assert len(runs) == 2
+    now["t"] = 41.0                                    # 30 s since the last look: the look-back and the young rows get their turn
+    watch.step()
+    assert len(runs) == 3
+
+
 def test_the_pace_is_fast_with_a_listener_and_slow_without():
     cadence = Cadence(busy=1.0, idle=10.0)
     assert cadence.every(0) == 10.0 and cadence.every(1) == 1.0 and cadence.every(5) == 1.0
