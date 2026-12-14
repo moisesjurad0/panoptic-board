@@ -65,3 +65,22 @@ def test_closing_the_bus_ends_every_wait():
     assert not t.is_alive() and out == [None] and sub.closed
     with pytest.raises(TooManyClients):               # nobody joins a closed bus
         bus.subscribe()
+
+
+def test_one_peer_cannot_take_every_place_and_lock_the_others_out():
+    bus = EventBus(max_clients=10, max_per_peer=3)
+    mine = [bus.subscribe(peer="100.64.0.1") for _ in range(3)]
+    with pytest.raises(TooManyClients):
+        bus.subscribe(peer="100.64.0.1")
+    other = bus.subscribe(peer="100.64.0.2")            # a second peer still gets in
+    assert bus.clients() == 4
+    mine[0].close()
+    assert bus.subscribe(peer="100.64.0.1")             # and the first one's closed place is its own again
+    other.close()
+
+
+def test_the_global_ceiling_still_holds_across_peers():
+    bus = EventBus(max_clients=3, max_per_peer=2)
+    bus.subscribe(peer="a"), bus.subscribe(peer="a"), bus.subscribe(peer="b")
+    with pytest.raises(TooManyClients):
+        bus.subscribe(peer="c")

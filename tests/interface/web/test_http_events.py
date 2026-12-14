@@ -255,3 +255,61 @@ def test_the_remote_listener_serves_the_page_with_its_own_host(stack):
     client = make_client(stack, remote=True, peer="100.64.0.77", page=page, bus=EventBus())
     assert client.get(f"/{SECRET}/").status_code == 200
     assert page.calls[-1][1] == f"http://100.64.0.9:41234/{SECRET}"
+
+
+def test_thirty_streams_from_one_peer_do_not_lock_another_peer_out(server):
+    port, bus, _ = server(bus=EventBus(max_clients=16, max_per_peer=4))
+    mine = []
+    for _ in range(30):
+        c, r = open_stream(port)
+        mine.append((c, r))
+    ok = [r for _, r in mine if r.status == 200]
+    assert len(ok) == 4 and all(r.status == 503 for _, r in mine if r not in ok)
+    other = http.client.HTTPConnection("127.0.0.1", port, timeout=5, source_address=("127.0.0.2", 0))
+    other.request("GET", EVENTS, headers={"Host": f"127.0.0.1:{port}"})
+    r2 = other.getresponse()
+    assert r2.status == 200                            # a different peer address still has a place
+    other.close()
+    for c, _ in mine:
+        c.close()
+
+
+# ---------------------------------------------------------------- the F4 verifier's probe forms, kept as regression tests
+@pytest.mark.parametrize("path", ["/", "/api/v1/events", "/servidor-local.js"])
+def test_a_wrong_or_missing_secret_on_the_page_the_stream_and_the_server_file_is_the_empty_404_of_a_missing_route(stack, path):
+    client = make_client(stack, bus=EventBus(), page=FakePage())
+    missing = client.get("/not/a/route/at/all")
+    for secret in ("", "x" * len(SECRET), SECRET[:-1] + ("a" if SECRET[-1] != "a" else "b")):
+        got = client.get(f"/{secret}{path}" if secret else path)
+        assert (got.status_code, got.content) == (missing.status_code, missing.content) == (404, b"")
+        assert dict(got.headers) == dict(missing.headers)
+
+
+@pytest.mark.parametrize("verb", ["POST", "PUT", "DELETE", "PATCH"])
+def test_a_remote_peer_cannot_write_to_the_stream_and_cannot_even_preflight_the_tray(stack, verb):
+    client = make_client(stack, remote=True, peer="100.64.0.77", bus=EventBus(), page=FakePage())
+    assert client.request(verb, url("/api/v1/events"), json={}).status_code == 405
+    preflight = client.options(url("/api/v1/answers"), headers={"Origin": "http://100.64.0.9:41234", "Access-Control-Request-Method": "POST"})
+    assert preflight.status_code == 404 and preflight.content == b""
+
+
+@pytest.mark.parametrize("origin", ["null", "https://evil.example", "http://localhost", "http://127.0.0.1.evil.example"])
+def test_the_page_and_the_stream_give_no_cors_to_an_origin_that_is_not_the_host_reached(stack, origin):
+    client = make_client(stack, bus=EventBus(), page=FakePage())
+    for path in (url("/api/v1/health"), url("/")):       # the stream itself is probed on a real socket (a test client waits for its end)
+        got = client.get(path, headers={"Origin": origin})
+        assert "access-control-allow-origin" not in got.headers, (path, origin)
+        if origin not in ("null",):
+            assert got.status_code in (200, 403) and (got.status_code == 403 or origin == "http://localhost")
+
+
+@pytest.mark.parametrize("framing,header", [("vscode", None), ("none", "DENY"), ("any", None)])
+def test_framing_modes_fill_the_csp_and_frame_options_table_for_the_page_and_its_head(stack, framing, header):
+    client = make_client(stack, bus=EventBus(), page=FakePage(), framing=framing)
+    for req in (client.get, client.head):
+        got = req(url("/"))
+        csp = got.headers["content-security-policy"]
+        assert got.headers.get("x-frame-options") == header
+        assert ("frame-ancestors 'none'" in csp) == (framing == "none")
+        assert ("frame-ancestors 'self' vscode-webview: vscode-file:" in csp) == (framing == "vscode")
+        assert ("frame-ancestors" in csp) == (framing != "any")

@@ -164,7 +164,7 @@ def create_app(*, secret: str, listener: Listener, queries: ChatQueries, board: 
         if request.method == "HEAD":
             return Response(status_code=200, media_type=_SSE, headers={"X-Accel-Buffering": "no"})
         try:
-            sub = bus.subscribe()
+            sub = bus.subscribe(peer=request.client.host if request.client else "")
         except TooManyClients:
             return fail(503, "too many open pages")
 

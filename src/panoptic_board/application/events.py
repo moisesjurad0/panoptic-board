@@ -23,8 +23,9 @@ class Event:
 
 
 class Subscription:
-    def __init__(self, bus: "EventBus", backlog: int, primed: list[Event]):
+    def __init__(self, bus: "EventBus", backlog: int, primed: list[Event], peer: str = ""):
         self._bus = bus
+        self.peer = peer
         self._queue: deque[Event] = deque(primed, maxlen=backlog)
         self._cond = threading.Condition()
         self.closed = False
@@ -49,8 +50,9 @@ class Subscription:
 
 
 class EventBus:
-    def __init__(self, *, max_clients: int = 8, backlog: int = 32):
-        self._max, self._backlog = max_clients, backlog
+    def __init__(self, *, max_clients: int = 16, max_per_peer: int = 4, backlog: int = 32):
+        """`max_clients` is the ceiling for the whole server; `max_per_peer` keeps one address from using all of it."""
+        self._max, self._max_per_peer, self._backlog = max_clients, max_per_peer, backlog
         self._lock = threading.Lock()
         self._subs: list[Subscription] = []
         self._latest: dict[str, Event] = {}
@@ -61,11 +63,13 @@ class EventBus:
         with self._lock:
             return len(self._subs)
 
-    def subscribe(self) -> Subscription:
+    def subscribe(self, peer: str = "") -> Subscription:
         with self._lock:
             if self._closed or len(self._subs) >= self._max:
                 raise TooManyClients("no room for another listener")
-            sub = Subscription(self, self._backlog, sorted(self._latest.values(), key=lambda e: e.id))
+            if sum(1 for s in self._subs if s.peer == peer) >= self._max_per_peer:
+                raise TooManyClients("this address already has its share of listeners")
+            sub = Subscription(self, self._backlog, sorted(self._latest.values(), key=lambda e: e.id), peer)
             self._subs.append(sub)
             return sub
 
