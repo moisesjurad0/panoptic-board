@@ -142,7 +142,8 @@ def create_app(*, secret: str, listener: Listener, queries: ChatQueries, board: 
         except BoardUnavailable:
             return fail(503, "the board is not available yet")
         base = f"http://{request.headers['host']}/{secret}"           # the gate has already checked this Host
-        html = shell.with_live_script(page.render(snapshot.data, version=snapshot.version, base=base), secret, snapshot.version)
+        html = shell.with_live_script(page.render(snapshot.data, version=snapshot.version, base=base), secret, snapshot.version,
+                                      snapshot.generated_at[11:16], getattr(page, "offline_label", shell.DEFAULT_OFFLINE))
         body = html.encode("utf-8")
         headers = {**page_headers, "Content-Length": str(len(body))}
         if request.method == "HEAD":

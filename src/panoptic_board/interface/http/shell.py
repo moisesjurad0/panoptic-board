@@ -36,13 +36,19 @@ def _js(value) -> str:
     return json.dumps(value, separators=(",", ":")).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
 
-def live_script(secret: str, version: str) -> str:
-    """Reloads the page, keeping its scroll, when the server announces a board version other than the one this page was made from.
-    It never reloads under the user's hands: while he types or has just clicked it waits, and tries again."""
+DEFAULT_OFFLINE = "no server since {since} \u2014 data from {data}"
+
+
+def live_script(secret: str, version: str, data_time: str = "", offline_label: str = DEFAULT_OFFLINE) -> str:
+    """Listens to the stream. A board version other than this page's reloads it, keeping the scroll, but never under the user's hands:
+    while he types or has just clicked it waits and tries again. When the stream drops it says so on a bar («no server since 14:03 —
+    data from 13:58»), keeps trying, and takes the bar down (reloading if the board moved meanwhile) when the server is back."""
     return f"""<script>
 (function () {{
   if (!window.EventSource) return;
-  var mine = {_js(version)}, path = {_js(f"/{secret}/api/v1/events")}, waiting = null;
+  var mine = {_js(version)}, path = {_js(f"/{secret}/api/v1/events")}, dataTime = {_js(data_time)}, label = {_js(offline_label)};
+  var waiting = null, bar = null, since = null, es = null;
+  function hhmm(d) {{ return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }}
   function idle() {{
     var a = document.activeElement, typing = a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.type !== 'radio';
     return !typing && !(typeof lastInput !== 'undefined' && Date.now() - lastInput < 45000);
@@ -52,18 +58,33 @@ def live_script(secret: str, version: str) -> str:
     try {{ sessionStorage.setItem('tablero-scroll', String(window.scrollY)); }} catch (x) {{}}
     location.reload();
   }}
-  var es = new EventSource(path);
-  es.addEventListener('board', function (e) {{
-    var d; try {{ d = JSON.parse(e.data); }} catch (x) {{ return; }}
-    if (d && d.version && d.version !== mine) reload();
-  }});
+  function down() {{
+    if (bar) return;
+    since = new Date();
+    bar = document.createElement('div');
+    bar.id = 'live-offline'; bar.setAttribute('role', 'status');
+    bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483647;background:#b45309;color:#fff;font:14px system-ui,sans-serif;padding:6px 12px;text-align:center';
+    bar.textContent = label.replace('{{since}}', hhmm(since)).replace('{{data}}', dataTime || hhmm(new Date()));
+    document.body.appendChild(bar);
+  }}
+  function up() {{ if (bar) {{ bar.remove(); bar = null; }} }}
+  function connect() {{
+    es = new EventSource(path);
+    es.onopen = up;
+    es.onerror = function () {{ down(); if (es.readyState === 2) setTimeout(connect, 5000); }};      // closed for good (a 503): try again later
+    es.addEventListener('board', function (e) {{
+      var d; try {{ d = JSON.parse(e.data); }} catch (x) {{ return; }}
+      if (d && d.version && d.version !== mine) reload();
+    }});
+  }}
+  connect();
 }})();
 </script>
 """
 
 
-def with_live_script(html: str, secret: str, version: str) -> str:
-    script = live_script(secret, version)
+def with_live_script(html: str, secret: str, version: str, data_time: str = "", offline_label: str = DEFAULT_OFFLINE) -> str:
+    script = live_script(secret, version, data_time, offline_label)
     at = html.rfind("</body>")
     return html + script if at < 0 else html[:at] + script + html[at:]
 
