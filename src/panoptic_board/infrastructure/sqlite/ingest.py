@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -52,6 +52,7 @@ class IngestReport:
     ms: int = 0
     rebuilt: bool = False
     days_touched: int = 0
+    days: list[str] = field(default_factory=list)       # the days whose messages changed, ascending
 
 
 def _row(entry) -> dict:
@@ -138,7 +139,7 @@ class Indexer:
 
         self._apply_policy(engine, touched_days)
         self._sessions(engine, touched_sessions)
-        report.watermark, report.days_touched = top, len(touched_days)
+        report.watermark, report.days_touched, report.days = top, len(touched_days), sorted(touched_days)
         report.ms = int((time.perf_counter() - started) * 1000)
         self._record(engine, "messages", str(top), str(now), report.ms)
         self._board(engine)

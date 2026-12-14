@@ -135,3 +135,12 @@ def test_the_meta_column_is_the_header_as_json(db_path, feeds):
     make(db_path, feeds).run()
     [(meta,)] = rows(db_path, "SELECT meta FROM message")
     assert json.loads(meta)["has_seconds"] is True and json.loads(meta)["session_id"] == "s1"
+
+
+# ---------------------------------------------------------------- F4: what the live stream needs from a pass
+def test_the_report_names_the_days_it_touched(db_path, feeds):
+    feeds.write(1, ts="2026-07-15T11:01:00-05:00")
+    feeds.write(2, ts="2026-07-16T11:01:00-05:00")
+    report = make(db_path, feeds).run()
+    assert report.days == ["2026-07-15", "2026-07-16"]
+    assert make(db_path, feeds).run(mode="incremental").days == []

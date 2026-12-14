@@ -1,0 +1,64 @@
+"""What turns a change into an event, and how often to look.
+
+Two watches feed the bus: the board (its version moved) and the chats (the indexer added or rewrote messages). Each is a
+`step()` that does one look and never raises out of the loop, so a bad file or a busy lock costs one tick, not the server.
+The pace is fast while a page listens (the page is waiting for the change) and slow when nobody does.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Callable
+
+from .events import EventBus
+
+
+@dataclass(frozen=True)
+class Cadence:
+    busy: float = 1.0          # seconds between looks while a page is listening
+    idle: float = 10.0         # and while nobody is
+
+    def every(self, clients: int) -> float:
+        return self.busy if clients > 0 else self.idle
+
+
+class BoardWatch:
+    """Announces the board version when it changes. `board.refresh()` follows a change (and never raises)."""
+
+    def __init__(self, board, bus: EventBus):
+        self._board, self._bus, self._last = board, bus, None
+
+    def step(self) -> None:
+        snapshot = self._board.refresh()
+        if snapshot is not None and snapshot.version != self._last:
+            self._last = snapshot.version
+            self._bus.publish("board", {"version": snapshot.version})
+
+
+class ChatsWatch:
+    """Announces each day the indexer touched, with the last message id. `run` returns the indexer's report, or None when busy."""
+
+    def __init__(self, run: Callable[[], object | None], bus: EventBus, on_error: Callable[[Exception], None] | None = None):
+        self._run, self._bus, self._on_error = run, bus, on_error
+
+    def step(self) -> None:
+        try:
+            report = self._run()
+        except Exception as exc:  # noqa: BLE001 - a bad file must not end the watch
+            if self._on_error:
+                self._on_error(exc)
+            return
+        if report is not None and (report.added or report.updated):
+            for day in report.days:
+                self._bus.publish("chats", {"day": day, "last_id": report.watermark})
+
+
+def run_loop(step: Callable[[], None], cadence: Cadence, bus: EventBus, stop, on_error: Callable[[Exception], None] | None = None) -> None:
+    """Look, then wait the pace of the moment; `stop.wait(seconds)` is true when the server is going down."""
+    while True:
+        try:
+            step()
+        except Exception as exc:  # noqa: BLE001
+            if on_error:
+                on_error(exc)
+        if stop.wait(cadence.every(bus.clients())):
+            return
