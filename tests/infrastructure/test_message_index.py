@@ -95,3 +95,21 @@ def test_the_index_cannot_write(index):
     with pytest.raises(OperationalError):
         with index.engine.connect() as c:
             c.execute(text("DELETE FROM message"))
+
+
+def test_thread_and_day_items_carry_the_session_title(db_path, feeds):
+    feeds.write(1, session="a")
+    feeds.source.session_titles = lambda: {"a": "Mi sesión"}
+    Indexer(db_path, feeds.source, clock=lambda: T0).run()
+    e = eng.open_readonly(db_path)
+    ix = SqliteMessageIndex(e)
+    assert ix.get_thread("a", 5, None)[0][0]["session_title"] == "Mi sesión"
+    assert ix.get_day("2026-12-12", 5, None)[0][0]["session_title"] == "Mi sesión"
+    e.dispose()
+
+
+def test_the_sessions_list_counts_shown_messages_and_lists_their_days(index):
+    got = {s["session_id"]: s for s in index.list_sessions()}
+    assert got["a"]["n"] == 3 and got["a"]["dias"] == ["2026-12-10", "2026-12-12"]
+    assert got["b"]["n"] == 2 and got["b"]["dias"] == ["2026-12-11"]
+    assert index.list_sessions()[0]["session_id"] == "a"          # most recently active first

@@ -144,6 +144,27 @@ def _parser() -> argparse.ArgumentParser:
     sv = sub.add_parser("serve", help="serve the page on 127.0.0.1 so its «Send» buttons work")
     sv.add_argument("--port", type=int, default=None)
 
+    def _profile_options(p):
+        p.add_argument("--profile", default="generic", help="where the data lives (default: generic = a folder of feed-N.md files)")
+        p.add_argument("--repo", default=None, help="the repository a private profile reads from")
+        p.add_argument("--feeds", default=None, help="generic profile: the folder of feed-N.md files")
+        p.add_argument("--db", default=None, help="the read-model file (default: the user data directory)")
+
+    ix = sub.add_parser("index", help="build or update the read model (SQLite) from the message files")
+    _profile_options(ix)
+    ix.add_argument("--rebuild", action="store_true", help="build a new file and swap it in")
+    ix.add_argument("--timing", action="store_true", help="print how long it took")
+    ix.add_argument("--incremental", action="store_true", help="only look past the watermark (cheap) instead of listing the folder")
+
+    mc = sub.add_parser("mcp", help="serve read-only tools over the chats and pending rows (stdio)")
+    _profile_options(mc)
+    mc.add_argument("--selftest", action="store_true", help="check that the tools and the index answer, then exit")
+
+    dr = sub.add_parser("doctor", help="check the read model")
+    _profile_options(dr)
+    dr.add_argument("--projections", action="store_true", help="what each projection last did")
+    dr.add_argument("--integrity", action="store_true", help="SQLite's check and the text index against the messages")
+
     sub.add_parser("line", help="print the board line: what waits on whom, measured from the file")
 
     b = sub.add_parser("build", help="render the board as one HTML page")
@@ -164,7 +185,65 @@ def _write(args, change, target: str, message: str, added: bool = False) -> int:
     return 0
 
 
+def _profile(args):
+    from . import profiles
+    options = {"feeds": args.feeds, "db": args.db}
+    if Path(args.board).is_file():
+        options["board"] = args.board
+    return profiles.load(args.profile, repo=args.repo, **options)
+
+
+def _run_model(args) -> int:
+    """index, mcp and doctor: they need the read model, which pulls in SQLAlchemy and MCP only when asked for."""
+    from . import composition
+    from .infrastructure.sqlite import engine as eng
+    from .infrastructure.sqlite import integrity
+    from .infrastructure.sqlite.ingest import IndexerBusy
+    from .profiles import ProfileError
+    try:
+        profile = _profile(args)
+        if args.cmd == "index":
+            report = composition.build_indexer(profile).run(mode="incremental" if args.incremental else "full", rebuild=args.rebuild)
+            note = "rebuilt, " if report.rebuilt else ""
+            took = f" in {report.ms} ms" if args.timing else ""
+            total = composition.build_queries(profile).status()["messages"]
+            print(f"indexed {total} messages ({note}added {report.added}, updated {report.updated}, watermark {report.watermark}){took}")
+            return 0
+        queries = composition.build_queries(profile)
+        if args.cmd == "mcp":
+            from .interface.mcp import server as mcp_server
+            if args.selftest:
+                import asyncio
+                built = mcp_server.build_server(queries)
+                tools = asyncio.run(built.list_tools())
+                print(f"ok: {len(tools)} tools, {queries.status()['messages']} messages indexed")
+                return 0
+            mcp_server.serve(queries)
+            return 0
+        if args.projections:
+            status = queries.status()
+            for name, st in sorted(status["projections"].items()):
+                print(f"{name}: watermark {st['watermark']}, updated {st['updated_at']}, {st['last_ms']} ms, error: {st['last_error'] or 'none'}")
+            print(f"messages {status['messages']} (shown {status['shown']}), schema v{status['schema_version']}")
+        if args.integrity:
+            bad = integrity.problems(queries.index.engine)
+            for line in bad:
+                print(line, file=sys.stderr)
+            if bad:
+                return 1
+            print("integrity: ok")
+        return 0
+    except IndexerBusy as exc:
+        print(f"panoptic-board: {exc}", file=sys.stderr)
+        return 1
+    except (ProfileError, eng.NoDatabase) as exc:
+        print(f"panoptic-board: {exc}", file=sys.stderr)
+        return 2
+
+
 def _run(args) -> int:
+    if args.cmd in ("index", "mcp", "doctor"):
+        return _run_model(args)
     path = Path(args.board)
     now, today = args.now, args.now[:10]
     if args.cmd == "init":

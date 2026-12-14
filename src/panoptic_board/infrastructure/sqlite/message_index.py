@@ -15,7 +15,8 @@ _WORD = re.compile(r"\w+", re.UNICODE)
 
 _HIT = ("m.seq, m.id, m.ts, m.author, m.type, m.day, m.session_id, m.shown, "
         "snippet(message_fts, 0, '«', '»', '…', 16)")
-_LIST = "m.seq, m.id, m.ts, m.author, m.type, m.day, m.session_id, m.shown, substr(m.body, 1, :pv), length(m.body)"
+_LIST = ("m.seq, m.id, m.ts, m.author, m.type, m.day, m.session_id, m.shown, substr(m.body, 1, :pv), length(m.body), "
+         "(SELECT title FROM session s WHERE s.session_id = m.session_id)")
 
 
 def match_expression(q: str) -> str | None:
@@ -31,7 +32,7 @@ def _hit(r) -> dict:
 
 def _item(r) -> dict:
     return {"seq": r[0], "id": r[1], "ts": r[2], "author": r[3], "type": r[4], "day": r[5], "session_id": r[6],
-            "shown": bool(r[7]), "text": r[8], "text_chars": r[9], "truncated": r[9] > len(r[8])}
+            "shown": bool(r[7]), "text": r[8], "text_chars": r[9], "truncated": r[9] > len(r[8]), "session_title": r[10]}
 
 
 def _page(rows, limit: int):
@@ -86,6 +87,18 @@ class SqliteMessageIndex:
     def list_days(self) -> list[dict]:
         rows = self._all("SELECT day, min(seq), max(seq), count(*) FROM message WHERE shown=1 GROUP BY day ORDER BY day DESC")
         return [{"day": r[0], "first": r[1], "last": r[2], "n": r[3]} for r in rows]
+
+    def list_sessions(self) -> list[dict]:
+        """Each session with its shown-message count and the days it spoke on, most recently active first."""
+        rows = self._all("SELECT m.session_id, s.title, m.day, count(*), (SELECT cwd FROM message c WHERE c.session_id = m.session_id "
+                         "AND c.cwd <> '' ORDER BY c.ts LIMIT 1) FROM message m LEFT JOIN session s ON s.session_id = m.session_id "
+                         "WHERE m.shown = 1 AND m.session_id <> '' GROUP BY m.session_id, m.day ORDER BY m.session_id, m.day")
+        out: dict[str, dict] = {}
+        for sid, title, day, n, cwd in rows:
+            s = out.setdefault(sid, {"session_id": sid, "title": title, "carpeta": cwd or "", "n": 0, "dias": []})
+            s["n"] += n
+            s["dias"].append(day)
+        return sorted(out.values(), key=lambda s: (s["dias"][-1], s["n"]), reverse=True)
 
     def list_pending(self, kind: str | None, open_only: bool, limit: int) -> list[dict]:
         rows = self._all("SELECT id, kind, grp, closed, since, data, board_version FROM pending_row "
