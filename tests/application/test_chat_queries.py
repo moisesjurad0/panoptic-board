@@ -185,3 +185,37 @@ def test_the_day_query_uses_the_presenter_it_was_built_with():
     out = ChatQueries(FakeIndex(), presenter=_NoticePresenter()).get_day("2026-12-12", limit=1)
     assert out["mensajes"][0]["who"] == "opus"           # the fake rows are type «nota», and a presenter was consulted without breaking the shape
     assert set(out["mensajes"][0]) == {"id", "t", "who", "title", "text", "sesion"}
+
+
+class _TagPresenter:
+    """Needs the whole text: a notice is told by its closing tag, which a cut preview does not have."""
+
+    def present(self, item):
+        closed = item["text"].endswith("</n>")
+        return {"who": "aviso" if closed else "moises", "title": "cerrado" if closed else "", "text": item["text"]}
+
+
+class _OneBigMessage(FakeIndex):
+    def __init__(self):
+        super().__init__()
+        self.body = "<n>" + "x" * 5000 + "</n>"
+        self.items = [{"seq": 7, "id": "feed-7", "ts": "2026-12-12T05:00:00.000000-05:00", "author": "M", "type": "moises", "day": "2026-12-12",
+                       "session_id": "s", "shown": True, "text": self.body[:4000], "text_chars": len(self.body), "truncated": True, "session_title": None}]
+
+    def get_message(self, id, max_body):
+        self.calls.append(("get_message", id, max_body))
+        return {"id": id, "body": self.body[:max_body]}
+
+
+def test_a_presenter_sees_the_whole_text_of_a_cut_message_and_the_row_stays_as_short_as_the_preview():
+    index = _OneBigMessage()
+    row = ChatQueries(index, presenter=_TagPresenter()).get_day("2026-12-12", limit=5)["mensajes"][0]
+    assert (row["who"], row["title"]) == ("aviso", "cerrado")             # classified on the full text
+    assert len(row["text"]) == 4000 and row["truncado"] is True            # and still sent as short as before
+    assert ("get_message", "feed-7", 256 * 1024) in index.calls
+
+
+def test_without_a_presenter_a_cut_message_is_not_read_again():
+    index = _OneBigMessage()
+    ChatQueries(index).get_day("2026-12-12", limit=5)
+    assert not [c for c in index.calls if c[0] == "get_message"]

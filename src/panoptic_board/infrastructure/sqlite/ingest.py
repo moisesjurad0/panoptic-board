@@ -199,6 +199,24 @@ class Indexer:
             if flips:
                 with engine.begin() as con:
                     con.execute(text("UPDATE message SET shown=:v WHERE seq=:s"), flips)
+            self._apply_marks(engine, day, messages, keep)
+
+    def _apply_marks(self, engine: Engine, day: str, messages: list[Message], keep: set[int]) -> None:
+        """What the policy says about the messages it keeps (an optional `marks`), stored as words; nothing is said about a hidden one."""
+        marker = getattr(self.policy, "marks", None)
+        if marker is None:
+            return
+        said = marker(messages)
+        with engine.connect() as con:
+            have = {r[0]: r[1] for r in con.execute(text("SELECT seq, marks FROM message WHERE day=:d"), {"d": day})}
+        changes = []
+        for m in messages:
+            want = " ".join(said.get(m.seq, ())) if m.seq in keep else ""
+            if have.get(m.seq, "") != want:
+                changes.append({"s": m.seq, "m": want})
+        if changes:
+            with engine.begin() as con:
+                con.execute(text("UPDATE message SET marks=:m WHERE seq=:s"), changes)
 
     def _sessions(self, engine: Engine, touched: set[str]) -> None:
         titles = self.source.session_titles() if hasattr(self.source, "session_titles") else {}

@@ -11,7 +11,7 @@ from sqlalchemy.engine import Engine
 
 from .engine import set_user_version
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2          # 2: message.marks (what a visibility policy says about a message it keeps)
 
 metadata = MetaData()
 
@@ -25,6 +25,7 @@ message = Table(
     Column("session_id", Text), Column("project", Text), Column("cwd", Text), Column("card", Text), Column("link", Text),
     Column("duplicate_of", Text),
     Column("shown", Integer, nullable=False),
+    Column("marks", Text, nullable=False, server_default=""),
     Column("meta", Text, nullable=False),
     Column("body", Text, nullable=False),
     Column("file_mtime_ns", Integer, nullable=False),

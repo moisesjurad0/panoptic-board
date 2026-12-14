@@ -16,7 +16,7 @@ _WORD = re.compile(r"\w+", re.UNICODE)
 _HIT = ("m.seq, m.id, m.ts, m.author, m.type, m.day, m.session_id, m.shown, "
         "snippet(message_fts, 0, '«', '»', '…', 16)")
 _LIST = ("m.seq, m.id, m.ts, m.author, m.type, m.day, m.session_id, m.shown, substr(m.body, 1, :pv), length(m.body), "
-         "(SELECT title FROM session s WHERE s.session_id = m.session_id)")
+         "(SELECT title FROM session s WHERE s.session_id = m.session_id), m.marks")
 
 
 def match_expression(q: str) -> str | None:
@@ -32,7 +32,7 @@ def _hit(r) -> dict:
 
 def _item(r) -> dict:
     return {"seq": r[0], "id": r[1], "ts": r[2], "author": r[3], "type": r[4], "day": r[5], "session_id": r[6],
-            "shown": bool(r[7]), "text": r[8], "text_chars": r[9], "truncated": r[9] > len(r[8]), "session_title": r[10]}
+            "shown": bool(r[7]), "text": r[8], "text_chars": r[9], "truncated": r[9] > len(r[8]), "session_title": r[10], "marks": r[11].split()}
 
 
 def _page(rows, limit: int):

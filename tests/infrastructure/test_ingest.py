@@ -144,3 +144,37 @@ def test_the_report_names_the_days_it_touched(db_path, feeds):
     report = make(db_path, feeds).run()
     assert report.days == ["2026-07-15", "2026-07-16"]
     assert make(db_path, feeds).run(mode="incremental").days == []
+
+
+class MarkRepeats(HideDuplicates):
+    """A policy that also marks what it keeps: the first of a repeated message says it was repeated."""
+    def marks(self, day_messages):
+        bodies = [m.body for m in day_messages]
+        return {m.seq: ("repeated",) for m in day_messages if bodies.count(m.body) > 1 and m.seq in self.shown(day_messages)}
+
+
+def test_a_policy_may_mark_the_messages_it_keeps_and_the_marks_reach_the_day_items(db_path, feeds):
+    from panoptic_board.infrastructure.sqlite.message_index import SqliteMessageIndex
+    feeds.write(1, body="igual")
+    feeds.write(2, body="igual")
+    feeds.write(3, body="otro")
+    make(db_path, feeds, policy=MarkRepeats()).run()
+    e = eng.open_readonly(db_path)
+    items, _ = SqliteMessageIndex(e).get_day("2026-12-12", 10, None)
+    e.dispose()
+    assert {i["seq"]: i["marks"] for i in items} == {1: ["repeated"], 3: []}
+
+
+def test_the_marks_follow_the_day_when_a_later_message_changes_them(db_path, feeds):
+    feeds.write(1, body="solo")
+    make(db_path, feeds, policy=MarkRepeats()).run()
+    assert rows(db_path, "SELECT marks FROM message") == [("",)]
+    feeds.write(2, body="solo")
+    make(db_path, feeds, policy=MarkRepeats()).run(mode="incremental")
+    assert rows(db_path, "SELECT seq, marks FROM message ORDER BY seq") == [(1, "repeated"), (2, "")]
+
+
+def test_a_policy_without_marks_leaves_every_message_unmarked(db_path, feeds):
+    feeds.write(1, body="a")
+    make(db_path, feeds, policy=HideDuplicates()).run()
+    assert rows(db_path, "SELECT marks FROM message") == [("",)]

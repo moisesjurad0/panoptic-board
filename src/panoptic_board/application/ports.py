@@ -31,7 +31,10 @@ class MessageSource(Protocol):
 
 class VisibilityPolicy(Protocol):
     def shown(self, day_messages: Sequence[Message]) -> set[int]:
-        """The sequence numbers of one day's messages that the user-facing history shows."""
+        """The sequence numbers of one day's messages that the user-facing history shows.
+
+        A policy may also have `marks(day_messages) -> {seq: (word, ...)}`: what it knows about a message it keeps, which only it can
+        tell from the whole day (for instance that the message arrived late). The words travel with the message to the presenter."""
 
 
 class MessagePresenter(Protocol):
@@ -121,7 +124,9 @@ class Asset:
 
 class AssetSource(Protocol):
     """The files a profile hands to the page it serves: history days, usage figures, document previews. Read-only. The server only
-    passes on a name that stays inside its folder (`/`-separated, no `..`, no hidden or drive-like part); the profile decides what exists."""
+    passes on a name that stays inside its folder (`/`-separated, no `..`, no hidden or drive-like part); the profile decides what exists.
+    A source may also have `see_board(snapshot)`: it is called with the board answer being served before each lookup, so a profile can let
+    only what that board links be read (a document preview) instead of everything its folder holds."""
 
     def lookup(self, name: str) -> Asset | None: ...
 

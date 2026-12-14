@@ -80,7 +80,14 @@ class ChatQueries:
             raise InvalidQuery("el día debe ser AAAA-MM-DD")
         items, nxt = self.index.get_day(day, _limit(limit), before)
         paged = self._paged(items, nxt)
-        view = view_models.day_view(day, paged["items"], self.presenter)
+        whole = {}
+        if self.presenter is not None:           # a notice is told by its closing tag, which a cut preview may not have
+            for item in paged["items"]:
+                if item.get("truncated"):
+                    found = self.index.get_message(item["id"], MAX_BODY)
+                    if found is not None:
+                        whole[item["seq"]] = found["body"]
+        view = view_models.day_view(day, paged["items"], self.presenter, whole)
         return {**view, "next": paged["next"], "truncated": paged["truncated"]}
 
     def list_days(self) -> list[dict]:

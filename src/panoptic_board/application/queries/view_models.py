@@ -24,11 +24,15 @@ class PlainPresenter:
         return {"who": _who(item), "title": "", "text": item["text"]}
 
 
-def day_view(day: str, items: list[dict], presenter: MessagePresenter | None = None) -> dict:
+def day_view(day: str, items: list[dict], presenter: MessagePresenter | None = None, whole: dict[int, str] | None = None) -> dict:
+    """`whole` maps the seq of a cut message to its full text: the presenter reads that, the row keeps the length of the preview."""
     presenter = presenter or PlainPresenter()
+    whole = whole or {}
     rows = []
     for item in items:
-        shown = presenter.present(item)
+        shown = presenter.present({**item, "text": whole[item["seq"]]} if item["seq"] in whole else item)
+        if item["seq"] in whole:
+            shown = {**shown, "text": shown["text"][:len(item["text"])]}
         row = {"id": item["seq"], "t": timestamp.parse(item["ts"]).strftime("%d-%m %H:%M"), "who": shown["who"],
                "title": shown["title"], "text": shown["text"], "sesion": _session(item),
                **{k: v for k, v in shown.items() if k not in ("who", "title", "text")}}
