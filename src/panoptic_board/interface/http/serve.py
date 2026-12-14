@@ -16,10 +16,10 @@ def make_server(app, listener: Listener) -> uvicorn.Server:
     return uvicorn.Server(uvicorn_config(app, listener))
 
 
-def run_servers(build, listeners, tasks=()) -> None:  # pragma: no cover - blocking: covered by the live tests of the real socket
+def run_servers(build, listeners, tasks=(), on_stop=()) -> None:
     """Serve every listener until Ctrl+C. The first one runs on the calling thread (so it owns the signals), the others on
     daemon threads. `build(listener)` makes the application of one listener; `tasks` are callables `task(stop)` kept
-    running on daemon threads (the ingest, the board warm-up)."""
+    running on daemon threads (the ingest, the board warm-up); `on_stop` are called when the first server ends (the bus closes its streams)."""
     import threading
 
     stop = threading.Event()
@@ -32,5 +32,7 @@ def run_servers(build, listeners, tasks=()) -> None:  # pragma: no cover - block
         servers[0].run()
     finally:
         stop.set()
+        for fn in on_stop:
+            fn()
         for s in servers[1:]:
             s.should_exit = True

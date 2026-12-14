@@ -9,17 +9,20 @@ from __future__ import annotations
 import json
 import re
 import time
+import anyio
 from datetime import datetime, timezone
 from typing import Callable
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from ...application.ports import AnswerTray
+from ...application.events import EventBus, TooManyClients
+from ...application.ports import AnswerTray, PageShell
 from ...application.queries.board import BoardService, BoardUnavailable
 from ...application.queries.chats import ChatQueries, InvalidQuery
+from . import shell
 from .security import Gate, Listener
 
 _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
@@ -76,8 +79,18 @@ def _rss_mb() -> float | None:
         return None
 
 
+_SSE = "text/event-stream"
+
+
+def _not_found() -> Response:
+    """The same empty 404 the gate gives a wrong secret: a route that does not exist says nothing about itself."""
+    return Response(b"", status_code=404, media_type=_JSON)
+
+
 def create_app(*, secret: str, listener: Listener, queries: ChatQueries, board: BoardService | None = None,
-               tray: AnswerTray | None = None, now: Callable[[], str] | None = None) -> FastAPI:
+               tray: AnswerTray | None = None, now: Callable[[], str] | None = None, bus: EventBus | None = None,
+               page: PageShell | None = None, heartbeat: float = 15.0, framing: str = "vscode") -> FastAPI:
+    page_headers = shell.page_headers(framing)           # an unknown framing stops the start, not the first request
     stamp = now or (lambda: datetime.now().strftime("%Y-%m-%d %H:%M"))
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False, title="panoptic-board")
     cpu = _Cpu()
@@ -92,7 +105,7 @@ def create_app(*, secret: str, listener: Listener, queries: ChatQueries, board: 
     @app.exception_handler(StarletteHTTPException)
     def _http_error(_request, exc):
         if exc.status_code == 404:           # a route that does not exist is the gate's own 404: empty, so nothing tells the two apart
-            return Response(b"", status_code=404, media_type=_JSON)
+            return _not_found()
         return JSONResponse({"error": str(exc.detail)}, status_code=exc.status_code, headers=getattr(exc, "headers", None))
 
     @app.exception_handler(InvalidQuery)
@@ -118,6 +131,57 @@ def create_app(*, secret: str, listener: Listener, queries: ChatQueries, board: 
         if request.method == "HEAD":
             return Response(status_code=200, headers={**headers, "Content-Type": _JSON, "Content-Length": str(len(payload))})
         return Response(payload, media_type=_JSON, headers=headers)
+
+    # ---- the page the server serves itself, and the file that tells it where the server is
+    @app.api_route("/", methods=_READ)
+    def get_page(request: Request):
+        if page is None or board is None:
+            return _not_found()
+        try:
+            snapshot = board.get()
+        except BoardUnavailable:
+            return fail(503, "the board is not available yet")
+        base = f"http://{request.headers['host']}/{secret}"           # the gate has already checked this Host
+        html = shell.with_live_script(page.render(snapshot.data, version=snapshot.version, base=base), secret, snapshot.version)
+        body = html.encode("utf-8")
+        headers = {**page_headers, "Content-Length": str(len(body))}
+        if request.method == "HEAD":
+            return Response(status_code=200, media_type="text/html; charset=utf-8", headers=headers)
+        return Response(body, media_type="text/html; charset=utf-8", headers=headers)
+
+    @app.api_route("/servidor-local.js", methods=_READ)
+    def get_server_file(request: Request):
+        if page is None:
+            return _not_found()
+        return Response(shell.local_server_file(f"http://{request.headers['host']}/{secret}"), media_type="application/javascript; charset=utf-8")
+
+    # ---- the live stream
+    @app.api_route("/api/v1/events", methods=_READ)
+    async def get_events(request: Request):
+        if bus is None:
+            return _not_found()
+        if request.method == "HEAD":
+            return Response(status_code=200, media_type=_SSE, headers={"X-Accel-Buffering": "no"})
+        try:
+            sub = bus.subscribe()
+        except TooManyClients:
+            return fail(503, "too many open pages")
+
+        async def stream():
+            last = time.monotonic()
+            try:
+                yield b"retry: 3000\n\n"
+                while not sub.closed:
+                    event = await anyio.to_thread.run_sync(sub.get, 1.0)
+                    if event is not None:
+                        yield f"id: {event.id}\nevent: {event.kind}\ndata: {json.dumps(event.data, separators=(',', ':'))}\n\n".encode()
+                        last = time.monotonic()
+                    elif time.monotonic() - last >= heartbeat:
+                        yield b": hb\n\n"
+                        last = time.monotonic()
+            finally:
+                sub.close()
+        return StreamingResponse(stream(), media_type=_SSE, headers={"X-Accel-Buffering": "no"})
 
     # ---- the chats
     @app.api_route("/api/v1/chats/index", methods=_READ)

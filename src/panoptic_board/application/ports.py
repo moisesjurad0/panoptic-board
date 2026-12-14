@@ -82,3 +82,10 @@ class AnswerTray(Protocol):
         """True when new, False when this msg_id was already taken. ValueError when the input is not acceptable."""
 
     def states(self) -> dict[str, dict]: ...
+
+
+class PageShell(Protocol):
+    """The board's own page, filled with the model the server holds (the same model `/api/v1/board` answers)."""
+
+    def render(self, data: bytes, *, version: str, base: str) -> str:
+        """`data`: the model as JSON. `version`: the board version it is. `base`: `http://<host>/<secret>`, where the page is served."""

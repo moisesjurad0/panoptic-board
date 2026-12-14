@@ -147,3 +147,85 @@ def test_the_file_tray_is_the_old_tray_behind_the_port(tmp_path):
     assert tray.states()["abcdefgh12"]["state"] == "queued"
     with pytest.raises(ValueError):
         tray.enqueue("x", "API-INDEX", "hola", "2026-12-14 10:00")
+
+
+# ---------------------------------------------------------------- F4: the live stream and the page the server serves
+class _Board:
+    def fingerprint(self):
+        return "v1"
+
+    def compute(self, now):
+        return {"hola": now}
+
+
+class _Page:
+    def render(self, data, *, version, base):
+        return f"<html><body>{version}|{base}</body></html>"
+
+
+def _live_profile(tmp):
+    base = profiles.load("generic", feeds=tmp / "feeds", db=tmp / "x.sqlite")
+    return profiles.Profile(name="p", db_path=base.db_path, message_source=base.message_source, board=_Board(), page=_Page())
+
+
+def test_the_composition_serves_the_profile_page_and_shares_one_bus(setup):
+    tmp, _ = setup
+    profile = _live_profile(tmp)
+    composition.build_indexer(profile).run()
+    parts = composition.build_http_parts(profile)
+    assert parts.bus is not None and parts.page is profile.page
+    app = composition.build_http_app(profile, secret="s" * 43, listener=security.Listener(bind="127.0.0.1", port=40000), parts=parts)
+    client = TestClient(app, base_url="http://127.0.0.1:40000")
+    r = client.get("/" + "s" * 43 + "/")
+    assert r.status_code == 200 and "v1|http://127.0.0.1:40000/" in r.text and "EventSource" in r.text
+
+
+def test_serve_runs_a_watch_for_the_board_and_one_for_the_chats_and_closes_the_bus_on_stop(setup, monkeypatch, capsys):
+    tmp, opts = setup
+    seen = {}
+    monkeypatch.setattr(cli, "_profile", lambda args: _live_profile(tmp))
+    monkeypatch.setattr(serve, "run_servers", lambda build, listeners, **kw: seen.update(kw=kw))
+    code, _, _ = run(capsys, "serve", *opts)
+    assert code == 0 and len(seen["kw"]["tasks"]) == 2 and len(seen["kw"]["on_stop"]) == 1
+
+
+def test_the_watches_can_be_turned_off_one_by_one(setup, monkeypatch, capsys):
+    tmp, opts = setup
+    seen = {}
+    monkeypatch.setattr(cli, "_profile", lambda args: _live_profile(tmp))
+    monkeypatch.setattr(serve, "run_servers", lambda build, listeners, **kw: seen.update(kw=kw))
+    run(capsys, "serve", *opts, "--ingest-every", "0")
+    assert len(seen["kw"]["tasks"]) == 1
+    run(capsys, "serve", *opts, "--ingest-every", "0", "--refresh-every", "0")
+    assert len(seen["kw"]["tasks"]) == 0
+
+
+def test_the_framing_option_reaches_the_page(setup, monkeypatch, capsys):
+    tmp, opts = setup
+    seen = {}
+    monkeypatch.setattr(cli, "_profile", lambda args: _live_profile(tmp))
+    monkeypatch.setattr(serve, "run_servers", lambda build, listeners, **kw: seen.update(build=build, listeners=listeners))
+    run(capsys, "serve", *opts, "--framing", "none")
+    client = TestClient(seen["build"](seen["listeners"][0]), base_url=f"http://127.0.0.1:{seen['listeners'][0].port}")
+    secret = serve.load_or_create(opts[opts.index("--settings") + 1]).secret
+    assert client.get(f"/{secret}/").headers["x-frame-options"] == "DENY"
+
+
+def test_an_unknown_framing_is_a_usage_error(setup, capsys):
+    _, opts = setup
+    with pytest.raises(SystemExit):
+        cli.main(["serve", *opts, "--framing", "whatever"])
+
+
+def test_run_servers_calls_what_must_happen_on_stop(monkeypatch):
+    calls = []
+
+    class Srv:
+        should_exit = False
+
+        def run(self):
+            calls.append("ran")
+
+    monkeypatch.setattr(serve, "make_server", lambda app, listener: Srv())
+    serve.run_servers(lambda listener: None, [security.Listener(bind="127.0.0.1", port=40000)], on_stop=[lambda: calls.append("stopped")])
+    assert calls == ["ran", "stopped"]

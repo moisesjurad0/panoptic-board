@@ -71,12 +71,12 @@ def stack(tmp_path):
     return {"queries": queries, "board": board, "service": service, "tray": FakeTray(), "clock": clock, "tmp": tmp_path}
 
 
-def make_client(stack, *, remote=False, peer="127.0.0.1", host=None, names=(), peers=None):
+def make_client(stack, *, remote=False, peer="127.0.0.1", host=None, names=(), peers=None, **extra):
     bind = "100.64.0.9" if remote else "127.0.0.1"
     listener = security.Listener(bind=bind, port=PORT, remote=remote, names=tuple(names),
                                  **({"peers": peers} if peers is not None else {}))
     app = create_app(secret=SECRET, listener=listener, queries=stack["queries"], board=stack["service"], tray=stack["tray"],
-                     now=lambda: "2026-12-14 10:00")
+                     now=lambda: "2026-12-14 10:00", **extra)
     host = host or f"{bind}:{PORT}"
     return TestClient(app, base_url=f"http://{host}", client=(peer, 50000), raise_server_exceptions=False)
 

@@ -154,8 +154,11 @@ def _parser() -> argparse.ArgumentParser:
     sv.add_argument("--settings", default=None, help="the file that keeps this server's port and secret (default: <data dir>/<profile>-server.json)")
     sv.add_argument("--remote", nargs="?", const="auto", default=None, metavar="auto|IP",
                     help="also listen, read only, on this machine's Tailscale address (auto: TABLERO_REMOTO_IP, else `tailscale ip -4`)")
-    sv.add_argument("--ingest-every", type=float, default=30.0, metavar="SECONDS", help="read new messages into the index this often; 0 turns it off")
-    sv.add_argument("--refresh-every", type=float, default=20.0, metavar="SECONDS", help="keep the board cache warm this often; 0 turns it off")
+    sv.add_argument("--ingest-every", type=float, default=10.0, metavar="SECONDS", help="read new messages into the index this often while no page listens; 0 turns it off")
+    sv.add_argument("--refresh-every", type=float, default=10.0, metavar="SECONDS", help="follow the board this often while no page listens; 0 turns it off")
+    sv.add_argument("--live-every", type=float, default=1.0, metavar="SECONDS", help="both of the above, while a page listens to /api/v1/events")
+    sv.add_argument("--framing", choices=("vscode", "none", "any"), default="vscode",
+                    help="who may put the served page in a frame: vscode (the Simple Browser; default), none, or any")
     sv.add_argument("--print-link", action="store_true", help="print the local address with its secret and exit")
 
     ix = sub.add_parser("index", help="build or update the read model (SQLite) from the message files")
@@ -209,6 +212,7 @@ def _profile(args):
 def _run_serve(args) -> int:
     """`serve --profile …`: the live server over the read model, on the secret path, loopback (and Tailscale read only)."""
     from . import composition
+    from .application.live import Cadence
     from .infrastructure.sqlite import engine as eng
     from .infrastructure.sqlite.ingest import IndexerBusy
     from .interface.http import security, serve as http, tailscale
@@ -231,13 +235,14 @@ def _run_serve(args) -> int:
         parts.queries.status()          # the read model must exist: fail now, not on the first request
         tasks = []
         if args.ingest_every > 0:
-            tasks.append(_ingest_task(composition, profile, args.ingest_every, IndexerBusy))
+            tasks.append(_ingest_task(composition, profile, parts.bus, Cadence(args.live_every, args.ingest_every), IndexerBusy))
         if parts.board is not None and args.refresh_every > 0:
-            tasks.append(_refresh_task(parts.board, args.refresh_every))
+            tasks.append(_refresh_task(parts.board, parts.bus, Cadence(args.live_every, args.refresh_every)))
         print(f"panoptic-board: serving {profile.name} on http://127.0.0.1:{settings.port}/<secret>/ "
               f"(settings: {settings_file}; --print-link shows the address)" + (" + remote read only" if args.remote else ""), flush=True)
-        http.run_servers(lambda listener: composition.build_http_app(profile, secret=settings.secret, listener=listener, parts=parts),
-                         listeners, tasks=tasks)
+        http.run_servers(lambda listener: composition.build_http_app(profile, secret=settings.secret, listener=listener, parts=parts,
+                                                                       framing=args.framing),
+                         listeners, tasks=tasks, on_stop=[parts.bus.close])
         return 0
     except (ProfileError, eng.NoDatabase) as exc:
         print(f"panoptic-board: {exc}", file=sys.stderr)
@@ -249,24 +254,32 @@ def profiles_data_dir() -> Path:
     return profiles.data_dir()
 
 
-def _ingest_task(composition, profile, every, busy):  # pragma: no cover - a background loop
+def _say(what):
+    def on_error(exc):  # pragma: no cover - a log line
+        print(f"panoptic-board: {what} failed: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+    return on_error
+
+
+def _ingest_task(composition, profile, bus, cadence, busy):  # pragma: no cover - a background loop
+    from .application.live import ChatsWatch, run_loop
+
     def task(stop):
         indexer = composition.build_indexer(profile)
-        while not stop.wait(every):
+
+        def run():
             try:
-                indexer.run(mode="incremental")
+                return indexer.run(mode="incremental")
             except busy:
-                pass
-            except Exception as exc:  # noqa: BLE001 - the server must outlive a bad file
-                print(f"panoptic-board: ingest failed: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+                return None
+        run_loop(ChatsWatch(run, bus, on_error=_say("ingest")).step, cadence, bus, stop, on_error=_say("ingest"))
     return task
 
 
-def _refresh_task(board, every):  # pragma: no cover - a background loop
+def _refresh_task(board, bus, cadence):  # pragma: no cover - a background loop
+    from .application.live import BoardWatch, run_loop
+
     def task(stop):
-        board.refresh()
-        while not stop.wait(every):
-            board.refresh()
+        run_loop(BoardWatch(board, bus).step, cadence, bus, stop, on_error=_say("board"))
     return task
 
 

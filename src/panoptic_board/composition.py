@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from .application.events import EventBus
 from .application.queries.board import BoardService
 from .application.queries.chats import ChatQueries
 from .infrastructure.sqlite.engine import open_readonly
@@ -22,18 +23,22 @@ def build_queries(profile: Profile) -> ChatQueries:
 
 @dataclass(frozen=True)
 class HttpParts:
-    """What every listener shares: one set of queries, one board cache, one tray."""
+    """What every listener shares: one set of queries, one board cache, one tray, one bus (so a page on either listener hears the same events)."""
     queries: ChatQueries
     board: BoardService | None
     tray: object | None
+    bus: EventBus | None = None
+    page: object | None = None
 
 
 def build_http_parts(profile: Profile) -> HttpParts:
-    return HttpParts(build_queries(profile), BoardService(profile.board) if profile.board is not None else None, profile.tray)
+    return HttpParts(build_queries(profile), BoardService(profile.board) if profile.board is not None else None, profile.tray,
+                     EventBus(), profile.page)
 
 
-def build_http_app(profile: Profile, *, secret: str, listener, parts: HttpParts | None = None):
+def build_http_app(profile: Profile, *, secret: str, listener, parts: HttpParts | None = None, framing: str = "vscode"):
     """The FastAPI application of one listener. FastAPI is imported only here, when a server is asked for."""
     from .interface.http.app import create_app
     parts = parts or build_http_parts(profile)
-    return create_app(secret=secret, listener=listener, queries=parts.queries, board=parts.board, tray=parts.tray)
+    return create_app(secret=secret, listener=listener, queries=parts.queries, board=parts.board, tray=parts.tray, bus=parts.bus,
+                      page=parts.page, framing=framing)
