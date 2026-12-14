@@ -19,7 +19,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from ...application.events import EventBus, TooManyClients
-from ...application.ports import AnswerTray, PageShell
+from ...application.ports import AnswerTray, AssetSource, PageShell
 from ...application.queries.board import BoardService, BoardUnavailable
 from ...application.queries.chats import ChatQueries, InvalidQuery
 from . import shell
@@ -80,6 +80,15 @@ def _rss_mb() -> float | None:
 
 
 _SSE = "text/event-stream"
+_MAX_ASSET_NAME, _MAX_ASSET_PARTS = 300, 12
+
+
+def _safe_asset_name(name: str) -> bool:
+    """A name that stays inside the profile's folders: relative, `/`-separated, no `.`/`..`/empty/hidden part, no drive, no control character."""
+    if not name or len(name) > _MAX_ASSET_NAME or "\\" in name or ":" in name or any(ord(c) < 32 or ord(c) == 127 for c in name):
+        return False
+    parts = name.split("/")
+    return len(parts) <= _MAX_ASSET_PARTS and all(p and not p.startswith(".") for p in parts)
 
 
 def _not_found() -> Response:
@@ -89,7 +98,8 @@ def _not_found() -> Response:
 
 def create_app(*, secret: str, listener: Listener, queries: ChatQueries, board: BoardService | None = None,
                tray: AnswerTray | None = None, now: Callable[[], str] | None = None, bus: EventBus | None = None,
-               page: PageShell | None = None, heartbeat: float = 15.0, framing: str = "vscode") -> FastAPI:
+               page: PageShell | None = None, heartbeat: float = 15.0, framing: str = "vscode",
+               assets: AssetSource | None = None) -> FastAPI:
     page_headers = shell.page_headers(framing)           # an unknown framing stops the start, not the first request
     stamp = now or (lambda: datetime.now().strftime("%Y-%m-%d %H:%M"))
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False, title="panoptic-board")
@@ -251,6 +261,18 @@ def create_app(*, secret: str, listener: Listener, queries: ChatQueries, board: 
             app.add_api_route(path, take_answer, methods=["POST"])
         for path in ("/api/v1/answers", "/envios"):
             app.add_api_route(path, list_answers, methods=_READ)
+
+    # ---- the files the page asks for beside itself: the last route, so every named one above wins
+    if assets is not None:
+        @app.api_route("/{name:path}", methods=_READ)
+        def get_asset(name: str):
+            if not _safe_asset_name(name):
+                return _not_found()
+            found = assets.lookup(name)
+            if found is None:
+                return _not_found()
+            headers = {"X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache", **found.headers}
+            return Response(found.body, media_type=found.content_type, headers=headers)
 
     app.add_middleware(Gate, secret=secret, listener=listener)
     return app

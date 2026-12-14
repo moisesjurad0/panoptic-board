@@ -13,7 +13,7 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
-from ..application.ports import AnswerTray, BoardSource, CardSource, MessageSource, PageShell, PendingSource, VisibilityPolicy
+from ..application.ports import AnswerTray, AssetSource, BoardSource, CardSource, MessageSource, PageShell, PendingSource, VisibilityPolicy
 
 GROUP = "panoptic_board.profiles"
 
@@ -33,6 +33,7 @@ class Profile:
     board: BoardSource | None = None          # the model of the page, computed on demand
     tray: AnswerTray | None = None            # where the page's answers go
     page: PageShell | None = None             # the page the server itself serves at `/<secret>/` (none: only the API)
+    assets: AssetSource | None = None         # the files that page asks for beside itself (history days, previews, usage)
 
 
 def data_dir() -> Path:

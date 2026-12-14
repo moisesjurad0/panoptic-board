@@ -105,6 +105,21 @@ class BoardStore(Protocol):
     def load(self) -> dict: ...
 
 
+@dataclass(frozen=True)
+class Asset:
+    """One file the page asks for beside itself. `headers` may replace the page's hardening ones (a preview that loads its renderer)."""
+    body: bytes
+    content_type: str
+    headers: dict = field(default_factory=dict)
+
+
+class AssetSource(Protocol):
+    """The files a profile hands to the page it serves: history days, usage figures, document previews. Read-only. The server only
+    passes on a name that stays inside its folder (`/`-separated, no `..`, no hidden or drive-like part); the profile decides what exists."""
+
+    def lookup(self, name: str) -> Asset | None: ...
+
+
 class PageShell(Protocol):
     """The board's own page, filled with the model the server holds (the same model `/api/v1/board` answers)."""
 
