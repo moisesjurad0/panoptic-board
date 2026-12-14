@@ -63,3 +63,22 @@ class MessageIndex(Protocol):
     def get_row(self, id: str) -> dict | None: ...
     def list_cards(self, limit: int) -> list[dict]: ...
     def status(self) -> dict: ...
+
+
+class BoardSource(Protocol):
+    """Where the board's model comes from. `compute` is the costly part; `fingerprint` must be cheap and change whenever
+    the model would: the cache keeps one answer per fingerprint."""
+
+    def fingerprint(self) -> str: ...
+
+    def compute(self, now: str) -> dict:
+        """The whole model, as plain JSON-able data."""
+
+
+class AnswerTray(Protocol):
+    """The page's answers waiting for an agent: the only thing the server ever writes."""
+
+    def enqueue(self, msg_id: str, row: str, text: str, now: str) -> bool:
+        """True when new, False when this msg_id was already taken. ValueError when the input is not acceptable."""
+
+    def states(self) -> dict[str, dict]: ...

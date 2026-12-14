@@ -16,9 +16,10 @@ MAX_LIMIT = 100
 MAX_BYTES = 60_000
 MAX_BODY = 256 * 1024
 MAX_QUERY = 500
-_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-_ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
-_KIND = re.compile(r"^[a-z]{1,20}$")
+# fullmatch + ASCII: `$` also matches before a trailing newline and `\d` matches the digits of other scripts
+_DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_ID = re.compile(r"[A-Za-z0-9_-]{1,80}")
+_KIND = re.compile(r"[a-z]{1,20}")
 
 
 class InvalidQuery(ValueError):
@@ -30,7 +31,7 @@ def _limit(value: int, default: int = DEFAULT_LIMIT) -> int:
 
 
 def _id(value: str, what: str = "id") -> str:
-    if not isinstance(value, str) or not _ID.match(value):
+    if not isinstance(value, str) or not _ID.fullmatch(value):
         raise InvalidQuery(f"{what} no válido: usa letras, números, «-» y «_» (hasta 80)")
     return value
 
@@ -74,7 +75,7 @@ class ChatQueries:
         return self._paged(items, nxt)
 
     def get_day(self, day: str, limit: int = DEFAULT_LIMIT, before: int | None = None) -> dict:
-        if not isinstance(day, str) or not _DAY.match(day):
+        if not isinstance(day, str) or not _DAY.fullmatch(day):
             raise InvalidQuery("el día debe ser AAAA-MM-DD")
         items, nxt = self.index.get_day(day, _limit(limit), before)
         paged = self._paged(items, nxt)
@@ -90,7 +91,7 @@ class ChatQueries:
         return view_models.index_view(self.index.list_days(), sessions, generated)
 
     def list_pending(self, kind: str | None = None, open_only: bool = True, limit: int = 50) -> list[dict]:
-        if kind is not None and (not isinstance(kind, str) or not _KIND.match(kind)):
+        if kind is not None and (not isinstance(kind, str) or not _KIND.fullmatch(kind)):
             raise InvalidQuery("kind debe ser una palabra en minúsculas (decision, action, inbox, doc)")
         return _fit(self.index.list_pending(kind, bool(open_only), _limit(limit, 50)))[0]
 
