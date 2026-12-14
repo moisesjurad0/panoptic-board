@@ -11,7 +11,15 @@ license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Moisés Jurado" }]
 requires-python = ">=3.10"
-dependencies = []
+dependencies = [
+  "fastapi>=0.168,<1",
+  "uvicorn>=0.56,<1",
+  "sqlalchemy>=2.1,<3",
+  "mcp>=2.3,<3",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=9", "httpx>=0.29", "import-linter>=2.17"]
 keywords = ["ai-agents", "dashboard", "human-in-the-loop", "kanban", "decisions"]
 classifiers = [
   "Programming Language :: Python :: 3",
@@ -31,3 +39,51 @@ panoptic_board = ["template.html", "sample-board.json"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+markers = [
+  "gate: phase-gate measurements (slow, run on purpose)",
+  "e2e: browser or container end-to-end tests",
+]
+
+[tool.importlinter]
+root_package = "panoptic_board"
+# Without this the external `forbidden_modules` (fastapi, sqlalchemy...) would be ignored in silence:
+# the contract that matters most would always pass. A gate that cannot fail is theatre.
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "domain no depende de nada"
+type = "forbidden"
+source_modules = ["panoptic_board.domain"]
+forbidden_modules = [
+  "panoptic_board.application", "panoptic_board.interface", "panoptic_board.infrastructure",
+  "fastapi", "pydantic", "sqlalchemy", "httpx", "uvicorn", "starlette", "anyio", "mcp",
+]
+
+[[tool.importlinter.contracts]]
+name = "application es pura (sin frameworks)"
+type = "forbidden"
+source_modules = ["panoptic_board.application"]
+forbidden_modules = [
+  "panoptic_board.interface", "panoptic_board.infrastructure",
+  "fastapi", "pydantic", "sqlalchemy", "httpx", "uvicorn", "starlette", "mcp",
+]
+
+[[tool.importlinter.contracts]]
+name = "CQRS: queries y commands no se conocen"
+type = "independence"
+modules = ["panoptic_board.application.queries", "panoptic_board.application.commands"]
+
+[[tool.importlinter.contracts]]
+name = "interface e infrastructure son hermanas"
+type = "independence"
+modules = ["panoptic_board.interface", "panoptic_board.infrastructure"]
+
+[[tool.importlinter.contracts]]
+name = "capas - lado entrada"
+type = "layers"
+layers = ["panoptic_board.interface", "panoptic_board.application", "panoptic_board.domain"]
+
+[[tool.importlinter.contracts]]
+name = "capas - lado datos"
+type = "layers"
+layers = ["panoptic_board.infrastructure", "panoptic_board.application", "panoptic_board.domain"]
