@@ -1,0 +1,183 @@
+"""The FastAPI application: `/api/v1` over the board service, the chat queries and the answers tray.
+
+Handlers are plain functions on a thread pool: the queries are blocking SQLite and the board computation is a blocking
+build, and the cache's single-flight is built on threads. A value from the path is checked against a fixed pattern
+before anything is asked of the queries, so a bad one is a 404 that goes nowhere near the disk.
+"""
+from __future__ import annotations
+
+import json
+import re
+import time
+from datetime import datetime, timezone
+from typing import Callable
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, Response
+
+from ...application.ports import AnswerTray
+from ...application.queries.board import BoardService, BoardUnavailable
+from ...application.queries.chats import ChatQueries, InvalidQuery
+from .security import Gate, Listener
+
+_DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_ID = re.compile(r"[A-Za-z0-9_-]{1,80}")
+_JSON = "application/json"
+
+
+def _accepts_gzip(request: Request) -> bool:
+    for part in request.headers.get("accept-encoding", "").split(","):
+        name, _, q = part.strip().partition(";")
+        if name.strip().lower() in ("gzip", "*") and q.replace(" ", "").lower() not in ("q=0", "q=0.0", "q=0.00", "q=0.000"):
+            return True
+    return False
+
+
+def _matches(header: str | None, etag: str) -> bool:
+    if not header:
+        return False
+    tags = [t.strip() for t in header.split(",")]
+    return "*" in tags or any((t[2:] if t.startswith("W/") else t) == etag for t in tags)
+
+
+def _int(value: str | None, default: int | None) -> int | None:
+    if value is None or value == "":
+        return default
+    if not re.fullmatch(r"[0-9]{1,12}", value):
+        raise InvalidQuery("not a number")
+    return int(value)
+
+
+class _Cpu:
+    """CPU seconds the process used in the last minute (cheap: sampled when somebody asks)."""
+
+    def __init__(self):
+        self.samples: list[tuple[float, float]] = []
+
+    def last_minute(self) -> float:
+        now, used = time.monotonic(), time.process_time()
+        self.samples = [s for s in self.samples if now - s[0] <= 60] + [(now, used)]
+        return round(used - self.samples[0][1], 2)
+
+
+def _rss_mb() -> float | None:
+    try:
+        import psutil
+        return round(psutil.Process().memory_info().rss / 1_048_576, 1)
+    except Exception:
+        pass
+    try:
+        import resource
+        return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
+    except Exception:
+        return None
+
+
+def create_app(*, secret: str, listener: Listener, queries: ChatQueries, board: BoardService | None = None,
+               tray: AnswerTray | None = None, now: Callable[[], str] | None = None) -> FastAPI:
+    stamp = now or (lambda: datetime.now().strftime("%Y-%m-%d %H:%M"))
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, title="panoptic-board")
+    cpu = _Cpu()
+
+    def fail(status: int, message: str) -> JSONResponse:
+        return JSONResponse({"error": message}, status_code=status)
+
+    @app.exception_handler(RequestValidationError)
+    def _bad_request(_request, _exc):
+        return fail(400, "the request is not valid")
+
+    @app.exception_handler(InvalidQuery)
+    def _bad_query(_request, exc):
+        return fail(400, str(exc))
+
+    # ---- the board
+    @app.api_route("/api/v1/board", methods=["GET", "HEAD"])
+    def get_board(request: Request):
+        if board is None:
+            return fail(404, "no board here")
+        try:
+            snapshot = board.get()
+        except BoardUnavailable:
+            return fail(503, "the board is not available yet")
+        headers = {"ETag": snapshot.etag, "Vary": "Accept-Encoding"}
+        if _matches(request.headers.get("if-none-match"), snapshot.etag):
+            return Response(status_code=304, headers=headers)
+        gz = _accepts_gzip(request)
+        if gz:
+            headers["Content-Encoding"] = "gzip"
+        payload = snapshot.gzipped if gz else snapshot.body
+        if request.method == "HEAD":
+            return Response(status_code=200, headers={**headers, "Content-Type": _JSON, "Content-Length": str(len(payload))})
+        return Response(payload, media_type=_JSON, headers=headers)
+
+    # ---- the chats
+    @app.get("/api/v1/chats/index")
+    def chat_index():
+        return queries.history_index(stamp())
+
+    @app.get("/api/v1/chats/days/{day}")
+    def chat_day(day: str, limit: str | None = None, before: str | None = None):
+        if not _DAY.fullmatch(day):
+            return fail(404, "no such day")
+        view = queries.get_day(day, _int(limit, 20), _int(before, None))
+        if not view["mensajes"] and before is None:
+            return fail(404, "no such day")
+        return view
+
+    @app.get("/api/v1/chats/search")
+    def chat_search(q: str | None = None, limit: str | None = None, before: str | None = None):
+        if q is None:
+            return fail(400, "q is needed")
+        found = queries.search_messages(q, _int(limit, 20), _int(before, None))
+        return {"hits": found["items"], "next": found["next"], "truncated": found["truncated"]}
+
+    @app.get("/api/v1/messages/{message_id}")
+    def get_message(message_id: str):
+        if not _ID.fullmatch(message_id):
+            return fail(404, "no such message")
+        try:
+            return queries.get_message(message_id)
+        except InvalidQuery:
+            return fail(404, "no such message")
+
+    # ---- health: answered by the listener that serves the page, so it cannot say «ok» with nobody listening
+    @app.get("/api/v1/health")
+    def health():
+        status = queries.status()
+        messages = status["projections"].get("messages", {})
+        lag = None
+        if messages.get("updated_at"):
+            try:
+                lag = max(0, int((datetime.now(timezone.utc) - datetime.fromisoformat(messages["updated_at"])).total_seconds()))
+            except ValueError:
+                pass
+        cache = board.stats() if board is not None else {}
+        return {"listening": True, "version": cache.get("version"), "ingest_lag_s": lag,
+                "watermarks": {"messages": status["watermark"]}, "last_ms": cache.get("last_ms"),
+                "cache_hit_ratio": cache.get("hit_ratio"), "cpu_s_last_min": cpu.last_minute(), "rss_mb": _rss_mb()}
+
+    # ---- the answers tray: the only write this server does
+    if tray is not None:
+        async def take_answer(request: Request):
+            try:
+                body = json.loads(await request.body())
+                if not isinstance(body, dict):
+                    raise ValueError("object")
+                row = body.get("fila", body.get("row"))
+                text = body.get("texto", body.get("text"))
+                new = tray.enqueue(body.get("msg_id"), row, text, stamp())
+            except (ValueError, AttributeError):
+                return fail(400, "the answer is not valid")
+            return {"estado": "en_cola", "nuevo": new}
+
+        def list_answers():
+            return tray.states()
+
+        for path in ("/api/v1/answers", "/respuestas"):
+            app.add_api_route(path, take_answer, methods=["POST"])
+        for path in ("/api/v1/answers", "/envios"):
+            app.add_api_route(path, list_answers, methods=["GET"])
+
+    app.add_middleware(Gate, secret=secret, listener=listener)
+    return app

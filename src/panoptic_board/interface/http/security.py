@@ -1,0 +1,204 @@
+"""Who may talk to the server, and how: a pure ASGI gate in front of every route.
+
+Any web page open on this machine can reach a local port, so a request is refused unless every check passes, in the
+order the server that runs today has always run them: where it comes from (the remote listener), the `Host` it asks
+for (DNS rebinding), the `Origin` it claims (other pages), the secret path segment (the lock), and only then the verb.
+A post must be JSON and small. Nothing a request carries is ever used to build a file path: the secret is stripped
+from the path here, and what is left is matched against a fixed set of routes.
+
+Two listeners exist. The local one binds 127.0.0.1 and may read and write. The remote one binds one Tailscale address
+(100.64.0.0/10), answers only peers inside that range, and is read only: Tailscale's device authentication is its lock.
+"""
+from __future__ import annotations
+
+import hmac
+import ipaddress
+import re
+from dataclasses import dataclass, field
+from urllib.parse import quote
+
+TAILSCALE_NET = ipaddress.ip_network("100.64.0.0/10")        # the only addresses Tailscale hands out (CGNAT range)
+LOOPBACK = "127.0.0.1"
+MAX_BODY = 16 * 1024
+READ_VERBS = frozenset({"GET", "HEAD", "OPTIONS"})
+_LOCAL_ORIGIN = re.compile(r"http://(?:127\.0\.0\.1|localhost)(?::[0-9]{1,5})?")
+
+
+@dataclass(frozen=True)
+class Listener:
+    """One place the server listens, with the names it answers to."""
+    bind: str
+    port: int
+    remote: bool = False
+    names: tuple[str, ...] = ()                       # extra host names (MagicDNS) the remote listener answers to
+    peers: ipaddress.IPv4Network = field(default=TAILSCALE_NET)   # tests widen it to loopback: they cannot own a Tailscale address
+
+    def __post_init__(self):
+        if not 0 <= self.port <= 65535:
+            raise ValueError("port out of range")
+        if not self.remote:
+            if self.bind != LOOPBACK:
+                raise ValueError("the local listener binds 127.0.0.1 and nothing else")
+            return
+        try:
+            address = ipaddress.ip_address(self.bind)
+        except ValueError:
+            raise ValueError("the remote listener binds one concrete Tailscale address, never a name or every interface") from None
+        if address.version != 4 or address.is_unspecified or address not in TAILSCALE_NET:
+            raise ValueError("the remote listener binds one address of 100.64.0.0/10, never every interface, loopback or the home LAN")
+
+    def hosts(self) -> frozenset[str]:
+        names = (self.bind, *self.names) if self.remote else (LOOPBACK, "localhost")
+        return frozenset(f"{name.lower()}:{self.port}" for name in names)
+
+
+def origin_allowed(origin: str | None) -> bool:
+    """No Origin (curl, a hook), «null» or «file://» (the board opened as a file) or a page served from this machine."""
+    return origin is None or origin in ("null", "file://") or bool(_LOCAL_ORIGIN.fullmatch(origin))
+
+
+class _BodyTooLarge(Exception):
+    pass
+
+
+def _header(headers, name: bytes) -> list[str]:
+    return [v.decode("latin-1") for k, v in headers if k == name]
+
+
+def _put(headers: list, name: bytes, value: bytes) -> None:
+    headers[:] = [(k, v) for k, v in headers if k != name]
+    headers.append((name, value))
+
+
+class Gate:
+    """The ASGI middleware. Everything that is not HTTP is closed or passed on untouched (lifespan)."""
+
+    def __init__(self, app, *, secret: str, listener: Listener):
+        self.app, self.secret, self.listener = app, secret, listener
+        self._hosts = listener.hosts()
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "websocket":
+            await send({"type": "websocket.close", "code": 1008})
+            return
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        headers = scope.get("headers", [])
+        origin_values = _header(headers, b"origin")
+        origin = origin_values[0] if len(origin_values) == 1 else (None if not origin_values else "<many>")
+        out = _Out(send, origin if origin_allowed(origin) else None)
+        verdict = self._check(scope, headers, origin)
+        if isinstance(verdict, int):
+            await out.reply(verdict, allow=",".join(sorted(READ_VERBS)) if verdict == 405 else None)
+            return
+        scope = {**scope, "path": verdict, "raw_path": quote(verdict).encode("ascii")}
+        method = scope["method"]
+        if method == "OPTIONS":
+            await out.preflight()
+            return
+        if method == "POST":
+            bad = self._post_problem(headers)
+            if bad:
+                await out.reply(bad)
+                return
+        try:
+            await self.app(scope, self._limited(receive) if method == "POST" else receive, out)
+        except _BodyTooLarge:
+            if not out.started:
+                await out.reply(413)
+
+    # ---- the checks, in the order the old server ran them
+    def _check(self, scope, headers, origin) -> int | str:
+        if self.listener.remote:
+            peer = scope.get("client")
+            try:
+                address = ipaddress.ip_address(peer[0]) if peer else None
+            except ValueError:
+                address = None
+            if address is None or address.version != 4 or address not in self.listener.peers:
+                return 403
+        hosts = _header(headers, b"host")
+        host = hosts[0].lower() if len(hosts) == 1 else None
+        if host not in self._hosts:
+            return 403
+        if self.listener.remote:
+            if origin is not None and origin != f"http://{host}":
+                return 403
+        elif not origin_allowed(origin):
+            return 403
+        rest = self._strip_secret(scope["path"])
+        if rest is None:
+            return 404
+        if self.listener.remote and scope["method"] not in READ_VERBS:
+            return 405
+        return rest
+
+    def _strip_secret(self, path: str) -> str | None:
+        """The path under the secret segment, or None. The comparison does not stop at the first different byte."""
+        _, _, tail = path.partition("/")
+        segment, slash, rest = tail.partition("/")
+        if not hmac.compare_digest(segment.encode("utf-8"), self.secret.encode("utf-8")):
+            return None
+        return slash + rest if slash else "/"
+
+    def _post_problem(self, headers) -> int | None:
+        types = _header(headers, b"content-type")
+        if len(types) != 1 or types[0].split(";")[0].strip().lower() != "application/json":
+            return 415
+        lengths = _header(headers, b"content-length")
+        if lengths:
+            try:
+                size = int(lengths[0])
+            except ValueError:
+                return 400
+            if size > MAX_BODY:
+                return 413
+        return None
+
+    @staticmethod
+    def _limited(receive):
+        seen = 0
+
+        async def limited():
+            nonlocal seen
+            message = await receive()
+            if message["type"] == "http.request":
+                seen += len(message.get("body", b""))
+                if seen > MAX_BODY:
+                    raise _BodyTooLarge
+            return message
+        return limited
+
+
+class _Out:
+    """The `send` the routes see: adds the hardening headers (and the CORS ones for an allowed origin) to every answer."""
+
+    def __init__(self, send, cors_origin: str | None):
+        self._send, self._origin, self.started = send, cors_origin, False
+
+    async def __call__(self, message):
+        if message["type"] == "http.response.start":
+            self.started = True
+            headers = list(message.get("headers", []))
+            _put(headers, b"cache-control", b"no-store")
+            _put(headers, b"referrer-policy", b"no-referrer")          # the secret is in the path: never hand it to a link
+            _put(headers, b"x-content-type-options", b"nosniff")
+            if self._origin is not None:
+                _put(headers, b"access-control-allow-origin", self._origin.encode("latin-1"))
+                _put(headers, b"vary", b"Origin")
+            message = {**message, "headers": headers}
+        await self._send(message)
+
+    async def reply(self, status: int, allow: str | None = None) -> None:
+        headers = [(b"content-type", b"application/json"), (b"content-length", b"0")]
+        if allow:
+            headers.append((b"allow", allow.encode()))
+        await self({"type": "http.response.start", "status": status, "headers": headers})
+        await self({"type": "http.response.body", "body": b""})
+
+    async def preflight(self) -> None:
+        headers = [(b"access-control-allow-methods", b"GET, POST, OPTIONS"), (b"access-control-allow-headers", b"content-type"),
+                   (b"access-control-allow-private-network", b"true"), (b"access-control-max-age", b"600"), (b"content-length", b"0")]
+        await self({"type": "http.response.start", "status": 204, "headers": headers})
+        await self({"type": "http.response.body", "body": b""})
