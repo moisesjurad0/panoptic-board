@@ -67,19 +67,26 @@ def test_the_pace_is_fast_with_a_listener_and_slow_without():
     assert cadence.every(0) == 10.0 and cadence.every(1) == 1.0 and cadence.every(5) == 1.0
 
 
-def test_the_loop_waits_the_pace_of_the_moment_and_ends_on_stop():
+def test_the_loop_waits_the_pace_of_the_moment_in_short_slices_and_ends_on_stop():
+    bus, waits = EventBus(), []
+    stop = SimpleNamespace(wait=lambda s: (waits.append(s), len(waits) >= 5)[1])
+    run_loop(lambda: None, Cadence(busy=0.5, idle=3.0), bus, stop, slice_s=1.0)
+    assert waits == [1.0, 1.0, 1.0, 1.0, 1.0]            # idle: 3 s in slices of one second, then the next look, and so on
+
+
+def test_a_page_that_connects_in_the_middle_of_a_slow_wait_does_not_wait_out_the_slow_pace():
+    """The F4 gate caught this: a page that opened right after a 10 s wait began saw its first change ten seconds late."""
     bus, waits, steps = EventBus(), [], []
-    stop = SimpleNamespace(wait=lambda s: (waits.append(s), len(waits) >= 4)[1])
-    sub = None
+    keep = []
 
-    def step():
-        steps.append(1)
-        nonlocal sub
-        if len(steps) == 2:
-            sub = bus.subscribe()                     # a page connects between two ticks
+    def wait(seconds):
+        waits.append(seconds)
+        if len(waits) == 1:
+            keep.append(bus.subscribe())                 # the page connects during the first slice
+        return len(steps) >= 2
 
-    run_loop(step, Cadence(busy=1.0, idle=10.0), bus, stop)
-    assert waits == [10.0, 1.0, 1.0, 1.0] and len(steps) == 4 and sub is not None
+    run_loop(lambda: steps.append(1), Cadence(busy=1.0, idle=10.0), bus, SimpleNamespace(wait=wait), slice_s=1.0)
+    assert len(steps) == 2 and waits == [1.0, 1.0]       # one slice, then the look; not ten seconds
 
 
 def test_a_step_that_raises_does_not_end_the_loop():

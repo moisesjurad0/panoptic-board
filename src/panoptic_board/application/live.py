@@ -52,13 +52,24 @@ class ChatsWatch:
                 self._bus.publish("chats", {"day": day, "last_id": report.watermark})
 
 
-def run_loop(step: Callable[[], None], cadence: Cadence, bus: EventBus, stop, on_error: Callable[[Exception], None] | None = None) -> None:
-    """Look, then wait the pace of the moment; `stop.wait(seconds)` is true when the server is going down."""
+def run_loop(step: Callable[[], None], cadence: Cadence, bus: EventBus, stop, on_error: Callable[[Exception], None] | None = None,
+             slice_s: float = 1.0) -> None:
+    """Look, then wait the pace of the moment; `stop.wait(seconds)` is true when the server is going down.
+
+    The wait is cut in slices and the pace is asked again after each one, so a page that connects while the loop sleeps its slow
+    pace is served at the fast one from the next slice, not after the whole slow wait."""
     while True:
         try:
             step()
         except Exception as exc:  # noqa: BLE001
             if on_error:
                 on_error(exc)
-        if stop.wait(cadence.every(bus.clients())):
-            return
+        waited = 0.0
+        while True:
+            remaining = cadence.every(bus.clients()) - waited
+            if remaining <= 1e-9:
+                break
+            part = min(slice_s, remaining)
+            if stop.wait(part):
+                return
+            waited += part
