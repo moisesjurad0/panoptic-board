@@ -26,6 +26,7 @@ from . import build, model, store, tray
 
 PORT_RANGE = (20000, 60000)
 MAX_BODY = 16 * 1024
+MAX_DRAIN = 1024 * 1024          # a refused body is read and dropped up to here; beyond it the connection is closed
 _LOCAL_ORIGIN = re.compile(r"^http://(?:127\.0\.0\.1|localhost)(?::\d+)?$")
 
 
@@ -81,7 +82,23 @@ def make_server(board, settings: Settings, now=_now) -> ThreadingHTTPServer:
         def log_message(self, *args):            # the secret is in the path: never log requests
             pass
 
+        _unread = 0
+
+        def _drain(self) -> None:
+            """Read and drop the body that was not used: answering and closing over unread bytes resets the
+            connection on Windows, and the client sees ConnectionAbortedError instead of the status."""
+            left, self._unread = self._unread, 0
+            if left > MAX_DRAIN:
+                self.close_connection = True
+                return
+            while left > 0:
+                chunk = self.rfile.read(min(left, 65536))
+                if not chunk:
+                    break
+                left -= len(chunk)
+
         def _send(self, status: int, body=None, content_type: str = "application/json; charset=utf-8"):
+            self._drain()
             data = b"" if body is None else body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode()
             self.send_response(status)
             self.send_header("Content-Type", content_type)
@@ -118,6 +135,10 @@ def make_server(board, settings: Settings, now=_now) -> ThreadingHTTPServer:
             self._send(200, build.render(current, now(), server=True).encode("utf-8"), "text/html; charset=utf-8")
 
         def do_POST(self):
+            try:
+                self._unread = max(0, int(self.headers.get("Content-Length") or 0))
+            except ValueError:
+                self._unread = 0
             bad = self._refused()
             if bad:
                 return self._send(bad)
@@ -129,7 +150,9 @@ def make_server(board, settings: Settings, now=_now) -> ThreadingHTTPServer:
                 size = int(self.headers.get("Content-Length") or 0)
                 if not 0 < size <= MAX_BODY:
                     raise ValueError("size")
-                body = json.loads(self.rfile.read(size))
+                raw = self.rfile.read(size)
+                self._unread = 0
+                body = json.loads(raw)
                 new = tray.enqueue(answers, body.get("msg_id"), body.get("row"), body.get("text"), now())
             except (ValueError, AttributeError):
                 return self._send(400)

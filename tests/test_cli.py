@@ -23,20 +23,20 @@ def board(tmp_path, capsys):
 
 
 def test_init_creates_an_empty_board(board):
-    data = json.loads(board.read_text())
+    data = json.loads(board.read_text(encoding="utf-8"))
     assert data["title"] == "Orbit" and data["decisions"] == [] and data["version"] == 1
 
 
 def test_init_refuses_to_overwrite(board, capsys):
     code, _, err = run(capsys, "--board", str(board), *NOW, "init", "--title", "Other")
     assert code == 2 and "already exists" in err
-    assert json.loads(board.read_text())["title"] == "Orbit"
+    assert json.loads(board.read_text(encoding="utf-8"))["title"] == "Orbit"
 
 
 def test_init_sample_moves_the_dates_to_today(tmp_path, capsys):
     p = tmp_path / "board.json"
     assert run(capsys, "--board", str(p), "--now", "2026-04-01 09:00", "init", "--sample")[0] == 0
-    data = json.loads(p.read_text())
+    data = json.loads(p.read_text(encoding="utf-8"))
     first = model.find(data, "ORBIT-DB-INDEX")
     assert first["since"] == "2026-03-31"     # one day old on the anchor day, one day old today
 
@@ -94,7 +94,7 @@ def test_build_writes_the_page_next_to_the_board(board, capsys):
     code, out, _ = run(capsys, "--board", str(board), *NOW, "build")
     page = board.with_suffix(".html")
     assert code == 0 and page.exists() and str(page) in out
-    assert "<title>Orbit · panoptic-board</title>" in page.read_text()
+    assert "<title>Orbit · panoptic-board</title>" in page.read_text(encoding="utf-8")
 
 
 def test_build_to_a_chosen_output(board, tmp_path, capsys):

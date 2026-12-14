@@ -1,6 +1,7 @@
 """One write path: lock, change one row, bump the version, prove nothing else moved, write atomically."""
 import json
 import subprocess
+import sys
 
 import pytest
 
@@ -96,6 +97,17 @@ def test_git_commit_commits_only_the_board_file(path):
     assert "other.txt" in git("diff", "--cached", "--name-only").stdout
 
 
+POSIX_ONLY = pytest.mark.skipif(sys.platform == "win32", reason="os.chmod/umask do not carry POSIX permission bits on Windows")
+
+
+def test_save_leaves_a_readable_file_and_no_temporary_one_on_any_system(tmp_path):
+    p = tmp_path / "board.json"
+    store.save(p, model.new_board("Orbit"), NOW)
+    assert store.load(p)["title"] == "Orbit"
+    assert not [f.name for f in tmp_path.iterdir() if f.name.startswith(".board-")]
+
+
+@POSIX_ONLY
 def test_save_keeps_the_file_readable_like_any_other_file(tmp_path):
     import os
     import stat
@@ -108,6 +120,7 @@ def test_save_keeps_the_file_readable_like_any_other_file(tmp_path):
     assert stat.S_IMODE(p.stat().st_mode) == 0o644
 
 
+@POSIX_ONLY
 def test_save_keeps_an_existing_files_mode(tmp_path):
     import stat
     p = tmp_path / "board.json"
@@ -115,3 +128,87 @@ def test_save_keeps_an_existing_files_mode(tmp_path):
     p.chmod(0o664)
     store.save(p, store.load(p), NOW)
     assert stat.S_IMODE(p.stat().st_mode) == 0o664
+
+
+def test_concurrent_writers_lose_nothing_on_any_system(path):
+    """Two writers racing on one file: every added row survives (the lock must work on Windows too)."""
+    import threading
+
+    errors = []
+
+    def writer(n):
+        try:
+            for i in range(8):
+                rid = f"W{n}-{i}"
+                store.mutate(path, lambda b, rid=rid: model.add_row(b, "decision", rid, "G", "q?", "2026-03-01"),
+                             target=rid, now="2026-03-02 10:00", added=True)
+        except Exception as exc:  # noqa: BLE001 - the test reports whatever broke
+            errors.append(exc)
+
+    threads = [threading.Thread(target=writer, args=(n,)) for n in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(60)
+    assert errors == []
+    assert len(store.load(path)["decisions"]) == 33  # 32 added + the fixture row
+
+
+# ---- Windows refuses to replace a file somebody has open: the write waits for it instead of failing
+def _spin_readers(path, n=3):
+    import threading
+    stop = threading.Event()
+
+    def spin():
+        while not stop.is_set():
+            try:
+                with open(path, "rb") as fh:
+                    fh.read()
+            except OSError:
+                pass
+
+    threads = [threading.Thread(target=spin, daemon=True) for _ in range(n)]
+    for t in threads:
+        t.start()
+    return stop, threads
+
+
+def test_writes_survive_readers_that_keep_the_file_open(path):
+    import threading
+    stop, threads = _spin_readers(path)
+    failures, done = [], []
+
+    def writer(tag):
+        for i in range(20):
+            try:
+                store.mutate(path, lambda b, i=i: model.note(b, "DB-INDEX", f"{tag}{i}", NOW, None), target="DB-INDEX", now=NOW)
+                done.append(1)
+            except Exception as exc:                                    # noqa: BLE001 - the test counts every kind of failure
+                failures.append(repr(exc))
+
+    ws = [threading.Thread(target=writer, args=(t,)) for t in "ab"]
+    [w.start() for w in ws]
+    [w.join() for w in ws]
+    stop.set()
+    [t.join() for t in threads]
+    assert not failures, failures[:3]
+    assert len(done) == 40 and store.load(path)["version"] == 1 + 40
+
+
+def test_replace_retries_a_permission_error_and_gives_up_loudly(path, monkeypatch):
+    real, calls = store.os.replace, []
+
+    def flaky(src, dst):
+        calls.append(1)
+        if len(calls) < 4:
+            raise PermissionError(5, "Access is denied")
+        return real(src, dst)
+
+    monkeypatch.setattr(store.os, "replace", flaky)
+    monkeypatch.setattr(store, "REPLACE_BACKOFF", (0.0,) * 8)
+    store.mutate(path, lambda b: model.note(b, "DB-INDEX", "x", NOW, None), target="DB-INDEX", now=NOW)
+    assert len(calls) == 4 and store.load(path)["version"] == 2
+    monkeypatch.setattr(store.os, "replace", lambda s, d: (_ for _ in ()).throw(PermissionError(5, "Access is denied")))
+    with pytest.raises(PermissionError):
+        store.mutate(path, lambda b: model.note(b, "DB-INDEX", "y", NOW, None), target="DB-INDEX", now=NOW)
+    assert not [p for p in path.parent.iterdir() if p.name.startswith(".board-") and p.suffix != ".lock"]

@@ -10,18 +10,30 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
         python: ["3.10", "3.12", "3.13"]
+    env:
+      PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: pip install . pytest
+      - run: pip install ".[dev]"
+      - name: Layer contracts
+        run: lint-imports
       - run: python -m pytest -q
+      - name: Dependency floors resolve and import (uv)
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+        run: |
+          pip install uv
+          python -m pytest -q -m e2e tests/test_packaging.py
       - name: Smoke test the installed command
+        shell: bash
         run: |
           cd "$(mktemp -d)"
           panoptic-board init --sample

@@ -1,5 +1,6 @@
 """The local server: it serves the page and takes answers into the tray. It runs nothing and approves nothing."""
 import json
+import sys
 import threading
 import urllib.error
 import urllib.request
@@ -96,7 +97,11 @@ def test_settings_are_created_once_and_kept_private(tmp_path):
     first = server.load_or_create(path)
     assert len(first.secret) >= 32 and 20000 <= first.port < 60000
     assert server.load_or_create(path) == first
-    assert path.stat().st_mode & 0o777 == 0o600
+    if sys.platform == "win32":
+        # No POSIX modes here: the secret is protected by the ACL of the user profile it lives under.
+        assert path.is_file() and path.read_text(encoding="utf-8")
+    else:
+        assert path.stat().st_mode & 0o777 == 0o600
 
 
 def test_broken_settings_are_replaced(tmp_path):
@@ -113,3 +118,17 @@ def test_a_query_string_picks_the_view_and_does_not_hide_the_page(base):
     status, html, _ = call(f"{base}/{SECRET}/?view=pending&lang=es")
     assert status == 200 and "<title>Orbit · panoptic-board</title>" in html
     assert call(f"{base}/{SECRET}/sent?x=1")[0] == 200
+
+
+@pytest.mark.parametrize("headers, path, want", [
+    ({"Host": "evil.example"}, f"/{SECRET}/answers", 403),
+    ({"Origin": "https://evil.example"}, f"/{SECRET}/answers", 403),
+    ({}, "/wrong/answers", 404),
+    ({}, f"/{SECRET}/nope", 404),
+    ({"Content-Type": "text/plain"}, f"/{SECRET}/answers", 415),
+])
+def test_a_refused_post_with_a_body_always_gets_its_answer(base, headers, path, want):
+    """The server must read (or drop) the body it refuses: answering and closing on an unread body resets the
+    connection on Windows and the client sees ConnectionAbortedError instead of the status (flaky ~1 in 8)."""
+    for _ in range(40):
+        assert call(f"{base}{path}", b"x" * 20000, headers)[0] == want

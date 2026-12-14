@@ -200,6 +200,10 @@ synthetic numbers.
 | `line` | Print the board line: `1 decisions open, 2 running, 2 actions for you, 2 unread` |
 | `build [--out site/index.html]` | Render the page |
 | `serve [--port N]` | Serve the page on 127.0.0.1 so its «Send» buttons work |
+| `serve --profile NAME [--repo DIR] [--settings FILE] [--remote [auto\|IP]] [--print-link]` | The live server over the read model (`/api/v1`), with its own port and secret; see below |
+| `index --feeds DIR [--db FILE] [--rebuild] [--timing] [--incremental]` | Build or update the read model (SQLite, full-text search) from a folder of `feed-N.md` conversation files |
+| `mcp --feeds DIR [--db FILE] [--selftest]` | Serve read-only tools over stdio so an agent can search the chats and list pending rows |
+| `doctor --feeds DIR [--projections] [--integrity]` | What each projection last did; SQLite's own check plus the text index against the messages |
 
 Global options: `--board PATH` (default `./board.json`) and `--git`, which commits the board file
 **and only it** after each write. Git is off by default.
@@ -212,6 +216,30 @@ command exits with code `2` and a message that says why. Point your agents at th
 letting them edit the JSON, and the board stays trustworthy.
 
 Add `board.json.lock`, `board.answers.jsonl` and `board.server.json` to your `.gitignore`.
+
+### The read model and the MCP tools
+
+`index` projects a folder of `feed-N.md` files (a small header between `---` rules, then the text) into a SQLite file
+kept **outside** your repository (`%LOCALAPPDATA%\panoptic-board` on Windows, `~/.local/share/panoptic-board` elsewhere,
+or `PANOPTIC_BOARD_DATA`). It is a projection: delete it and `index --rebuild` makes it again. Only one indexer
+writes at a time; a second one says so and leaves. `mcp` serves eight read-only tools over a read-only connection
+(`search_messages`, `get_message`, `get_thread`, `get_day`, `list_pending`, `get_row`, `list_cards`, `chat_status`);
+answers are capped in rows and bytes and say how to continue. Register it with, for example,
+`claude mcp add panoptic-chats -- python -m panoptic_board mcp --feeds <folder>`.
+A private setup can plug its own data in with a profile package registered under the `panoptic_board.profiles` entry-point group.
+
+### The live server (`serve --profile`)
+
+`serve --profile NAME` answers `/<secret>/api/v1/…` from the read model: `board` (the model of the page, with an `ETag`, gzip and
+`304`; one computation however many ask; the last good answer marked `stale` if a computation fails), `chats/index`,
+`chats/days/{day}`, `chats/search`, `messages/{id}`, `health`, and `answers` (the only write: the tray, JSON up to 16 KB).
+Its port and secret live in `--settings` (default `<data dir>/<profile>-server.json`), apart from any other server's.
+It binds `127.0.0.1` and refuses a foreign `Host` or `Origin`, a missing or wrong secret (404), and a post that is not JSON.
+`--remote` adds one listener on this machine's Tailscale address (`100.64.0.0/10`): it answers only tailnet peers and is read
+only, and it does not show the answers tray. A browser may read an answer only from the exact origin the server is reached on
+(`http://127.0.0.1:<port>`); `file://` and `null` are answered but get no CORS headers. A trailing slash is a plain 404, never a redirect.
+Nothing a request carries is ever used to build a file path. The access log is off because the request line holds the secret;
+on Windows the ACL of your profile folder, not the file mode, protects the settings file.
 
 ## Using it with agents
 
