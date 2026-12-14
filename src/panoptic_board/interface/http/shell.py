@@ -47,15 +47,18 @@ def live_script(secret: str, version: str, data_time: str = "", offline_label: s
 (function () {{
   if (!window.EventSource) return;
   var mine = {_js(version)}, path = {_js(f"/{secret}/api/v1/events")}, dataTime = {_js(data_time)}, label = {_js(offline_label)};
-  var waiting = null, bar = null, since = null, es = null;
+  var waiting = null, held = null, bar = null, since = null, es = null;
   function hhmm(d) {{ return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }}
   function idle() {{
     var a = document.activeElement, typing = a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.type !== 'radio';
     return !typing && !(typeof lastInput !== 'undefined' && Date.now() - lastInput < 45000);
   }}
   function reload() {{
-    if (!idle()) {{ waiting = waiting || setInterval(function () {{ if (idle()) {{ clearInterval(waiting); reload(); }} }}, 5000); return; }}
-    try {{ sessionStorage.setItem('tablero-scroll', String(window.scrollY)); }} catch (x) {{}}
+    if (!idle()) {{ waiting = waiting || setInterval(function () {{ if (idle()) {{ clearInterval(waiting); waiting = null; reload(); }} }}, 5000); return; }}
+    var last = 0; try {{ last = +sessionStorage.getItem('live-reload-at') || 0; }} catch (x) {{}}
+    var hold = 10000 - (Date.now() - last);                          // at most one reload every ten seconds
+    if (hold > 0) {{ if (!held) held = setTimeout(function () {{ held = null; reload(); }}, hold); return; }}
+    try {{ sessionStorage.setItem('tablero-scroll', String(window.scrollY)); sessionStorage.setItem('live-reload-at', String(Date.now())); }} catch (x) {{}}
     location.reload();
   }}
   function down() {{

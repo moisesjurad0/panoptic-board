@@ -140,6 +140,25 @@ def test_the_page_listens_and_reloads_on_a_new_version_keeping_its_scroll(browse
     page.close()
 
 
+def test_a_board_that_keeps_changing_cannot_make_the_page_reload_in_a_storm(browser, live):
+    """A reload at most every ten seconds: a flapping version (or a hostile event) is not a denial of service on the user's own page."""
+    lv = live()
+    page = browser.new_page()
+    loads = []
+    page.on("load", lambda: loads.append(1))
+    page.goto(lv.url)
+    assert wait_for(lambda: lv.bus.clients() == 1)
+    lv.board.version = "v2"
+    lv.bus.publish("board", {"version": "v2"})
+    assert wait_for(lambda: len(loads) == 2, page=page)
+    assert wait_for(lambda: lv.bus.clients() == 1, page=page)
+    for n in range(3, 8):
+        lv.bus.publish("board", {"version": f"v{n}"})              # the version flaps right after a reload
+    page.wait_for_timeout(3000)
+    assert len(loads) == 2                                          # held back: the next reload waits out the ten seconds
+    page.close()
+
+
 def test_the_page_says_when_the_server_is_gone_and_stops_saying_it_when_it_is_back(browser, live):
     lv = live()
     page = browser.new_page()
