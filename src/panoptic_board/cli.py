@@ -156,7 +156,8 @@ def _parser() -> argparse.ArgumentParser:
                     help="also listen, read only, on this machine's Tailscale address (auto: TABLERO_REMOTO_IP, else `tailscale ip -4`)")
     sv.add_argument("--ingest-every", type=float, default=10.0, metavar="SECONDS", help="read new messages into the index this often while no page listens; 0 turns it off")
     sv.add_argument("--refresh-every", type=float, default=10.0, metavar="SECONDS", help="follow the board this often while no page listens; 0 turns it off")
-    sv.add_argument("--live-every", type=float, default=1.0, metavar="SECONDS", help="both of the above, while a page listens to /api/v1/events")
+    sv.add_argument("--live-every", type=float, default=0.5, metavar="SECONDS", help="follow the board this often while a page listens to /api/v1/events (a look costs a few file stats)")
+    sv.add_argument("--ingest-live-every", type=float, default=2.0, metavar="SECONDS", help="read new messages this often while a page listens (a look opens the index)")
     sv.add_argument("--framing", choices=("vscode", "none", "any"), default="vscode",
                     help="who may put the served page in a frame: vscode (the Simple Browser; default), none, or any")
     sv.add_argument("--print-link", action="store_true", help="print the local address with its secret and exit")
@@ -235,7 +236,7 @@ def _run_serve(args) -> int:
         parts.queries.status()          # the read model must exist: fail now, not on the first request
         tasks = []
         if args.ingest_every > 0:
-            tasks.append(_ingest_task(composition, profile, parts.bus, Cadence(args.live_every, args.ingest_every), IndexerBusy))
+            tasks.append(_ingest_task(composition, profile, parts.bus, Cadence(args.ingest_live_every, args.ingest_every), IndexerBusy))
         if parts.board is not None and args.refresh_every > 0:
             tasks.append(_refresh_task(parts.board, parts.bus, Cadence(args.live_every, args.refresh_every)))
         print(f"panoptic-board: serving {profile.name} on http://127.0.0.1:{settings.port}/<secret>/ "

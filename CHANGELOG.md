@@ -11,7 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Profiles: the `generic` profile and the `panoptic_board.profiles` entry-point group for private ones.
 - Layer contracts (`import-linter`) and architecture tests that can fail; CI on Linux, macOS and Windows.
 
-- Live stream: `GET /api/v1/events` (server-sent events) announces `board {version}` and `chats {day,last_id}`; a new listener is first told the current state, a quiet stream sends a heartbeat every 15 s, and at most 8 pages may listen. The ingest and the board follow every second while a page listens and every 10 s while none does (`--live-every`, `--ingest-every`, `--refresh-every`). The Tailscale listener streams too (read only).
+- Live stream: `GET /api/v1/events` (server-sent events) announces `board {version}` and `chats {day,last_id}`; a new listener is first told the current state, a quiet stream sends a heartbeat every 15 s, and at most 8 pages may listen. The board is followed every 0.5 s while a page listens and the ingest every 2 s; both every 10 s while none does (`--live-every`, `--ingest-live-every`, `--refresh-every`, `--ingest-every`). The Tailscale listener streams too (read only).
 - `GET /<secret>/`: the page the profile serves itself, with a Content-Security-Policy (nothing is loaded from, sent to or framed by anybody else; `--framing vscode|none|any` for who may frame it, VS Code's Simple Browser by default). The page reloads on a new board version keeping its scroll, and says «no server since HH:MM» when the stream drops. `GET /<secret>/servidor-local.js` tells the page where the server is.
 - `tests/e2e` (`pytest -m e2e`): the served page in a real browser.
 
