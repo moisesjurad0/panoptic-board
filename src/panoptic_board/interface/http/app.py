@@ -15,6 +15,7 @@ from typing import Callable
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from ...application.ports import AnswerTray
 from ...application.queries.board import BoardService, BoardUnavailable
@@ -87,6 +88,12 @@ def create_app(*, secret: str, listener: Listener, queries: ChatQueries, board: 
     @app.exception_handler(RequestValidationError)
     def _bad_request(_request, _exc):
         return fail(400, "the request is not valid")
+
+    @app.exception_handler(StarletteHTTPException)
+    def _http_error(_request, exc):
+        if exc.status_code == 404:           # a route that does not exist is the gate's own 404: empty, so nothing tells the two apart
+            return Response(b"", status_code=404, media_type=_JSON)
+        return JSONResponse({"error": str(exc.detail)}, status_code=exc.status_code, headers=getattr(exc, "headers", None))
 
     @app.exception_handler(InvalidQuery)
     def _bad_query(_request, exc):

@@ -77,8 +77,9 @@ class Gate:
     def __init__(self, app, *, secret: str, listener: Listener):
         self.app, self.secret, self.listener = app, secret, listener
         self._hosts = listener.hosts()
-        # A browser may read an answer only from the page the server itself serves: the exact host it was reached on.
-        # «null», «file://» and any other local port are answered (a script, the board opened as a file) but never allowed to read.
+        # A browser may read an answer only from the page the server itself serves: `Origin` equal to `http://<the Host it was reached on>`.
+        # «null», «file://», the other loopback name and any other local port are answered (a script, the board opened as a file)
+        # but never allowed to read. The tray's preflight on the tailnet is the gate's 404 (the tray is hidden before the verb is read).
         self._cors_origins = frozenset(f"http://{host}" for host in self._hosts)
 
     async def __call__(self, scope, receive, send):
@@ -91,7 +92,10 @@ class Gate:
         headers = scope.get("headers", [])
         origin_values = _header(headers, b"origin")
         origin = origin_values[0] if len(origin_values) == 1 else (None if not origin_values else "<many>")
-        out = _Out(send, origin if origin in self._cors_origins else None)
+        hosts = _header(headers, b"host")
+        host = hosts[0].lower() if len(hosts) == 1 else None
+        # only the origin of the very host the page was reached on: `localhost:p` may not read what `127.0.0.1:p` serves
+        out = _Out(send, origin if origin is not None and origin == f"http://{host}" and origin in self._cors_origins else None)
         verdict = self._check(scope, headers, origin)
         if isinstance(verdict, int):
             await out.reply(verdict, allow=",".join(sorted(READ_VERBS)) if verdict == 405 else None)

@@ -41,10 +41,18 @@ def test_a_file_page_a_script_and_a_loopback_page_are_answered(local, origin):
     assert local.get(HEALTH, headers=headers).status_code == 200
 
 
-@pytest.mark.parametrize("origin", [f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}"])
-def test_only_the_exact_served_origins_may_read_the_answer(local, origin):
-    response = local.get(HEALTH, headers={"Origin": origin})
+@pytest.mark.parametrize("name", ["127.0.0.1", "localhost"])
+def test_only_the_origin_of_the_host_it_was_reached_on_may_read_the_answer(stack, name):
+    origin = f"http://{name}:{PORT}"
+    response = make_client(stack).get(HEALTH, headers={"Host": f"{name}:{PORT}", "Origin": origin})
     assert response.headers["access-control-allow-origin"] == origin and "Origin" in response.headers["vary"]
+
+
+@pytest.mark.parametrize("host, origin", [("127.0.0.1", "localhost"), ("localhost", "127.0.0.1")])
+def test_the_other_loopback_name_is_answered_but_never_allowed_to_read(stack, host, origin):
+    """F3 verifier: `localhost:p` got CORS when the page was reached on `127.0.0.1:p`. The origin must be the Host."""
+    response = make_client(stack).get(HEALTH, headers={"Host": f"{host}:{PORT}", "Origin": f"http://{origin}:{PORT}"})
+    assert response.status_code == 200 and "access-control-allow-origin" not in response.headers
 
 
 @pytest.mark.parametrize("origin", ["null", "file://", "http://127.0.0.1", "http://localhost:3000", f"http://127.0.0.1:{PORT + 1}"])
@@ -308,3 +316,24 @@ def test_head_answers_like_get_without_a_body(local, path):
 def test_head_on_a_missing_route_is_the_same_404_as_get(local):
     assert local.head(url("/api/v1/nothing")).status_code == 404
     assert local.head("/api/v1/health").status_code == 404
+
+
+# ---------------------------------------------------------------- F3 verifier follow-ups: one 404, and the tray's preflight
+@pytest.mark.parametrize("path", ["/api/v1/nothing", "/nada", "/api/v1/board/x"])
+def test_a_missing_route_with_the_secret_is_the_very_same_404_as_a_wrong_secret(local, path):
+    """The two must be byte for byte the same (status, body and headers): a different body tells the caller which half was wrong."""
+    wrong = local.get(f"/{'x' * len(SECRET)}{path}")
+    missing = local.get(url(path))
+    assert (missing.status_code, missing.content) == (wrong.status_code, wrong.content) == (404, b"")
+    assert dict(missing.headers) == dict(wrong.headers)
+
+
+def test_a_wrong_method_on_a_route_with_the_secret_is_still_a_405_that_names_the_verbs(local):
+    assert local.delete(url("/api/v1/health")).status_code == 405
+
+
+def test_the_preflight_of_the_tray_is_a_404_on_the_tailnet_and_a_204_here(remote, local):
+    """Documented behaviour: the remote listener hides the tray before it looks at the verb, so even OPTIONS is the gate's 404."""
+    headers = {"Origin": f"http://100.64.0.9:{PORT}", "Access-Control-Request-Method": "POST"}
+    assert remote.options(url("/api/v1/answers"), headers=headers).status_code == 404
+    assert local.options(url("/api/v1/answers"), headers={"Origin": f"http://127.0.0.1:{PORT}", "Access-Control-Request-Method": "POST"}).status_code == 204
