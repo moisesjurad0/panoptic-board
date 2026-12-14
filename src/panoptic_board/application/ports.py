@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Protocol, Sequence
+from typing import Callable, ContextManager, Protocol, Sequence
 
 from ..domain.conversation.message import Message
 
@@ -82,6 +82,26 @@ class AnswerTray(Protocol):
         """True when new, False when this msg_id was already taken. ValueError when the input is not acceptable."""
 
     def states(self) -> dict[str, dict]: ...
+
+
+class AnswerLogTx(Protocol):
+    def events(self) -> list[dict]: ...
+
+    def append(self, event: dict) -> None: ...
+
+
+class AnswerLog(Protocol):
+    """Where the answer events are kept. `transaction()` takes the turn among every writer of the log, in any process."""
+
+    def transaction(self) -> ContextManager[AnswerLogTx]: ...
+
+
+class BoardStore(Protocol):
+    """The board file, written by one change at a time: lock, re-read, change, prove, bump the version, replace."""
+
+    def mutate(self, change: Callable[[dict], object], *, target: str, now: str, added: bool = False) -> dict: ...
+
+    def load(self) -> dict: ...
 
 
 class PageShell(Protocol):

@@ -7,15 +7,13 @@ The page makes ``msg_id`` on the click, so a repeated post adds nothing. A broke
 """
 from __future__ import annotations
 
+import contextlib
 import json
-import re
 from pathlib import Path
 
 from .. import locks
-
-MAX_TEXT = 4000
-_MSG_ID = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
-_ROW_ID = re.compile(r"^[A-Z0-9][A-Z0-9._-]{0,79}$")
+from ...application.commands.outbox import MarkDelivered, QueueAnswer, handle_mark_delivered, handle_queue_answer
+from ...domain.outbox.answer import MAX_TEXT, fold  # noqa: F401  (MAX_TEXT stays importable from here)
 
 
 def path_for(board) -> Path:
@@ -48,15 +46,31 @@ def _append(path: Path, event: dict) -> None:
         fh.write(json.dumps(event, ensure_ascii=False) + "\n")
 
 
+class FileAnswerLog:
+    """The `AnswerLog` port over the tray file: one lock file per tray, one JSON object per line, a broken line skipped."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+
+    @contextlib.contextmanager
+    def transaction(self):
+        with _lock(self.path):
+            yield self
+
+    def events(self) -> list[dict]:
+        return _events(self.path)
+
+    def append(self, event: dict) -> None:
+        _append(self.path, event)
+
+
 def states(path) -> dict[str, dict]:
     """msg_id -> {row, text, state: queued|delivered, received, delivered?, by?}, in arrival order."""
     out: dict[str, dict] = {}
-    for event in _events(Path(path)):
-        mid = event["msg_id"]
-        if event.get("ev") == "queued" and mid not in out:
-            out[mid] = {"row": event.get("row", ""), "text": event.get("text", ""), "state": "queued", "received": event.get("at", "")}
-        elif event.get("ev") == "delivered" and mid in out and out[mid]["state"] == "queued":
-            out[mid].update(state="delivered", delivered=event.get("at", ""), by=event.get("by", ""))
+    for mid, a in fold(_events(Path(path))).items():
+        out[mid] = {"row": a.row, "text": a.text, "state": a.state, "received": a.received}
+        if a.state == "delivered":
+            out[mid].update(delivered=a.delivered, by=a.by)
     return out
 
 
@@ -66,31 +80,12 @@ def queued(path) -> list[dict]:
 
 def enqueue(path, msg_id, row, text, now: str) -> bool:
     """True when the answer is new, False when this msg_id was already received (nothing is written then)."""
-    if not (isinstance(msg_id, str) and _MSG_ID.match(msg_id)):
-        raise ValueError("msg_id: 8 to 64 letters, digits, - or _")
-    if not (isinstance(row, str) and _ROW_ID.match(row)):
-        raise ValueError("row: an id like API-INDEX")
-    if not (isinstance(text, str) and text.strip() and len(text) <= MAX_TEXT):
-        raise ValueError(f"text: 1 to {MAX_TEXT} characters")
-    path = Path(path)
-    with _lock(path):
-        if msg_id in states(path):
-            return False
-        _append(path, {"ev": "queued", "msg_id": msg_id, "row": row, "text": text.strip(), "at": now})
-    return True
+    return handle_queue_answer(QueueAnswer(msg_id, row, text), FileAnswerLog(path), now)
 
 
 def mark_delivered(path, msg_ids, now: str, by: str = "") -> list[str]:
     """Only an answer still queued changes state: the first delivery stands. Returns the ids it marked."""
-    path = Path(path)
-    done = []
-    with _lock(path):
-        current = states(path)
-        for mid in msg_ids:
-            if current.get(mid, {}).get("state") == "queued" and mid not in done:
-                _append(path, {"ev": "delivered", "msg_id": mid, "by": by, "at": now})
-                done.append(mid)
-    return done
+    return handle_mark_delivered(MarkDelivered(tuple(msg_ids), by), FileAnswerLog(path), now)
 
 
 class FileAnswerTray:
