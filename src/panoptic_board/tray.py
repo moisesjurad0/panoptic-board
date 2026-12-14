@@ -7,15 +7,11 @@ The page makes ``msg_id`` on the click, so a repeated post adds nothing. A broke
 """
 from __future__ import annotations
 
-import contextlib
 import json
 import re
 from pathlib import Path
 
-try:
-    import fcntl
-except ImportError:  # pragma: no cover
-    fcntl = None
+from .infrastructure import locks
 
 MAX_TEXT = 4000
 _MSG_ID = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
@@ -27,13 +23,8 @@ def path_for(board) -> Path:
     return board.with_name(board.stem + ".answers.jsonl")
 
 
-@contextlib.contextmanager
 def _lock(path: Path):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path.with_name(f".{path.name}.lock"), "w") as fh:
-        if fcntl:
-            fcntl.flock(fh, fcntl.LOCK_EX)
-        yield
+    return locks.exclusive(path.with_name(f".{path.name}.lock"))
 
 
 def _events(path: Path) -> list[dict]:

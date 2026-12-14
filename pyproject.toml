@@ -11,6 +11,12 @@ license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Moisés Jurado" }]
 requires-python = ">=3.10"
+keywords = ["ai-agents", "dashboard", "human-in-the-loop", "kanban", "decisions"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Operating System :: OS Independent",
+  "Environment :: Console",
+]
 dependencies = [
   "fastapi>=0.168,<1",
   "uvicorn>=0.56,<1",
@@ -19,13 +25,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=9", "httpx>=0.29", "import-linter>=2.17"]
-keywords = ["ai-agents", "dashboard", "human-in-the-loop", "kanban", "decisions"]
-classifiers = [
-  "Programming Language :: Python :: 3",
-  "Operating System :: OS Independent",
-  "Environment :: Console",
-]
+dev = ["pytest>=9", "httpx>=0.29", "import-linter>=2.17", "packaging>=24", "tomli>=2; python_version<'3.11'"]
 
 [project.scripts]
 panoptic-board = "panoptic_board.cli:main"
@@ -39,6 +39,8 @@ panoptic_board = ["template.html", "sample-board.json"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+# the slow marks run on purpose: `pytest -m e2e`, `pytest -m gate`
+addopts = "-m 'not e2e and not gate'"
 markers = [
   "gate: phase-gate measurements (slow, run on purpose)",
   "e2e: browser or container end-to-end tests",

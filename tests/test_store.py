@@ -128,3 +128,27 @@ def test_save_keeps_an_existing_files_mode(tmp_path):
     p.chmod(0o664)
     store.save(p, store.load(p), NOW)
     assert stat.S_IMODE(p.stat().st_mode) == 0o664
+
+
+def test_concurrent_writers_lose_nothing_on_any_system(path):
+    """Two writers racing on one file: every added row survives (the lock must work on Windows too)."""
+    import threading
+
+    errors = []
+
+    def writer(n):
+        try:
+            for i in range(8):
+                rid = f"W{n}-{i}"
+                store.mutate(path, lambda b, rid=rid: model.add_row(b, "decision", rid, "G", "q?", "2026-03-01"),
+                             target=rid, now="2026-03-02 10:00", added=True)
+        except Exception as exc:  # noqa: BLE001 - the test reports whatever broke
+            errors.append(exc)
+
+    threads = [threading.Thread(target=writer, args=(n,)) for n in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(60)
+    assert errors == []
+    assert len(store.load(path)["decisions"]) == 33  # 32 added + the fixture row

@@ -27,6 +27,11 @@ jobs:
       - name: Layer contracts
         run: lint-imports
       - run: python -m pytest -q
+      - name: Dependency floors resolve and import (uv)
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+        run: |
+          pip install uv
+          python -m pytest -q -m e2e tests/test_packaging.py
       - name: Smoke test the installed command
         shell: bash
         run: |

@@ -14,12 +14,8 @@ import tempfile
 from pathlib import Path
 from typing import Callable
 
+from .infrastructure import locks
 from .model import SECTIONS, BoardError, validate
-
-try:  # POSIX advisory lock; on other systems the write is still atomic
-    import fcntl
-except ImportError:  # pragma: no cover
-    fcntl = None
 
 
 def load(path) -> dict:
@@ -86,17 +82,8 @@ def verify(before: dict, after: dict, target: str, added: bool = False) -> None:
         raise BoardError(f"refusing to write: the change to {target} also touched {names}")
 
 
-@contextlib.contextmanager
 def _locked(path: Path):
-    lock = path.with_name(path.name + ".lock")
-    with open(lock, "w") as fh:
-        if fcntl:
-            fcntl.flock(fh, fcntl.LOCK_EX)
-        try:
-            yield
-        finally:
-            if fcntl:
-                fcntl.flock(fh, fcntl.LOCK_UN)
+    return locks.exclusive(path.with_name(path.name + ".lock"))
 
 
 def mutate(path, change: Callable[[dict], object], *, target: str, now: str, added: bool = False) -> dict:
