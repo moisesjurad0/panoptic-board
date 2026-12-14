@@ -84,3 +84,25 @@ def test_the_global_ceiling_still_holds_across_peers():
     bus.subscribe(peer="a"), bus.subscribe(peer="a"), bus.subscribe(peer="b")
     with pytest.raises(TooManyClients):
         bus.subscribe(peer="c")
+
+
+def test_the_tabs_of_one_machine_share_a_roomier_share_than_a_remote_peer():
+    """Edge, the editor's Simple Browser and a few more tabs are all 127.0.0.1: they must not fight over four places."""
+    bus = EventBus(max_clients=16, max_per_peer=4)
+    local = [bus.subscribe(peer="127.0.0.1") for _ in range(8)]       # past the remote share of four
+    assert len(local) == 8
+    remote = [bus.subscribe(peer="100.64.0.1") for _ in range(4)]
+    with pytest.raises(TooManyClients):
+        bus.subscribe(peer="100.64.0.1")                              # a remote peer still has its four
+    assert bus.clients() == 12
+
+
+def test_the_loopback_share_is_bounded_too_and_the_global_ceiling_holds():
+    bus = EventBus(max_clients=16, max_per_peer=4, loopback_per_peer=6)
+    [bus.subscribe(peer="::1") for _ in range(6)]
+    with pytest.raises(TooManyClients):
+        bus.subscribe(peer="::1")
+    [bus.subscribe(peer=f"100.64.0.{i}") for i in range(2, 4) for _ in range(4)]
+    bus.subscribe(peer="100.64.0.9"), bus.subscribe(peer="100.64.0.9")        # 6 + 8 + 2 = 16: the ceiling is the whole server's
+    with pytest.raises(TooManyClients):
+        bus.subscribe(peer="100.64.0.9")

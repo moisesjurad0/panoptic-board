@@ -10,12 +10,28 @@ import json
 import os
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 from typing import Callable
 
 from .. import locks
 from ...domain.board import write_rules
 from ...domain.board.model import SECTIONS, BoardError, validate
+
+
+# Windows refuses to replace a file that somebody has open (a reader's `open`, an antivirus scan): wait for it, boundedly.
+REPLACE_BACKOFF = (0.0005,) * 400 + (0.01,) * 100 + (0.1,) * 40        # ≈ 0.2 s of tight tries, then ≈ 1 s, then ≈ 4 s: ≈ 5 s at most
+
+
+def replace_waiting(src, dst) -> None:
+    """`os.replace`, retried while the destination is held; past the backoff the error is raised, never swallowed."""
+    for delay in REPLACE_BACKOFF:
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            time.sleep(delay)
+    os.replace(src, dst)
 
 
 def load(path) -> dict:
@@ -53,7 +69,7 @@ def save(path, board: dict, now: str) -> None:
         os.chmod(tmp, _mode_for(path))
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(dumps(board))
-        os.replace(tmp, path)
+        replace_waiting(tmp, path)
     except BaseException:
         with contextlib.suppress(FileNotFoundError):
             os.unlink(tmp)
@@ -65,21 +81,23 @@ def snapshot(board: dict) -> dict[str, str]:
     return write_rules.snapshot({section: board.get(section, []) for section in SECTIONS}, title=board.get("title", ""))
 
 
-def verify(before: dict, after: dict, target: str, added: bool = False) -> None:
-    write_rules.assert_single_row_changed(before, after, target, added=added)
+def verify(before: dict, after: dict, target: str, added: bool = False, removed: bool = False,
+           upsert: bool = False) -> None:
+    write_rules.assert_single_row_changed(before, after, target, added=added, removed=removed, upsert=upsert)
 
 
 def _locked(path: Path):
     return locks.exclusive(path.with_name(path.name + ".lock"))
 
 
-def mutate(path, change: Callable[[dict], object], *, target: str, now: str, added: bool = False) -> dict:
+def mutate(path, change: Callable[[dict], object], *, target: str, now: str, added: bool = False, removed: bool = False,
+           upsert: bool = False) -> dict:
     path = Path(path)
     with _locked(path):
         board = load(path)
         before = snapshot(board)
         change(board)
-        verify(before, snapshot(board), target, added)
+        verify(before, snapshot(board), target, added, removed, upsert)
         save(path, board, now)
     return board
 
@@ -99,8 +117,9 @@ class FileBoardStore:
     def __init__(self, path):
         self.path = Path(path)
 
-    def mutate(self, change, *, target: str, now: str, added: bool = False) -> dict:
-        return mutate(self.path, change, target=target, now=now, added=added)
+    def mutate(self, change, *, target: str, now: str, added: bool = False, removed: bool = False,
+               upsert: bool = False) -> dict:
+        return mutate(self.path, change, target=target, now=now, added=added, removed=removed, upsert=upsert)
 
     def load(self) -> dict:
         return load(self.path)

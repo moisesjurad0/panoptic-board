@@ -65,3 +65,20 @@ def test_another_process_cannot_take_a_held_lock(tmp_path):
 def test_the_lock_creates_its_directory(tmp_path):
     with locks.exclusive(tmp_path / "deep" / "er" / "x.lock"):
         assert (tmp_path / "deep" / "er").is_dir()
+
+
+def test_exclusive_gives_up_with_a_clear_error_when_the_holder_never_lets_go(tmp_path):
+    import time
+    path = tmp_path / "x.lock"
+    with locks.exclusive(path):
+        t0 = time.monotonic()
+        with pytest.raises(locks.LockTimeout, match=r"x\.lock.*0\.3"):
+            with locks.exclusive(path, timeout=0.3):
+                pass
+        assert 0.25 <= time.monotonic() - t0 < 3
+    assert issubclass(locks.LockTimeout, locks.LockBusy)
+
+
+def test_exclusive_has_a_bound_by_default(tmp_path):
+    import inspect
+    assert inspect.signature(locks.exclusive).parameters["timeout"].default not in (None, float("inf"))

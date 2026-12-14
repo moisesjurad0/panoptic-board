@@ -96,3 +96,38 @@ def test_ids_must_be_unique():
     rules.assert_unique_ids(["A", "B"])
     with pytest.raises(rules.DuplicateId, match="A"):
         rules.assert_unique_ids(["A", "B", "A"])
+
+
+# ---- the same strictness as the CLI's own verification (order, position, section)
+def _fp(**sections):
+    """sections: name -> list of (id, value) in order."""
+    return rules.snapshot({n: [dict(id=i, v=v) for i, v in items] for n, items in sections.items()}, title="t")
+
+
+STRICT_REFUSED = [
+    pytest.param(dict(A=[("A", 1), ("B", 1)]), dict(A=[("B", 1)]), "A", None, False, id="deleting-the-target-row"),
+    pytest.param(dict(D=[("A", 1), ("B", 1)]), dict(D=[("B", 1), ("A", 2)]), "A", None, False, id="reordering-the-rows"),
+    pytest.param(dict(D=[("A", 1), ("B", 1)]), dict(D=[("N", 1), ("A", 1), ("B", 1)]), "N", None, True, id="adding-not-at-the-end"),
+    pytest.param(dict(D=[("A", 1)], E=[("A", 1)]), dict(D=[("A", 1)], E=[("A", 2)]), "A", "D", False, id="the-same-id-in-another-section"),
+    pytest.param(dict(D=[("A", 1)], E=[("B", 1)]), dict(D=[("A", 1)], E=[("B", 2)]), "B", "D", False, id="the-row-in-the-wrong-section"),
+]
+
+
+@pytest.mark.parametrize("before,after,target,section,added", STRICT_REFUSED)
+def test_the_write_rules_refuse_what_the_cli_verification_refuses(before, after, target, section, added):
+    with pytest.raises(rules.StrayChange):
+        rules.assert_single_row_changed(_fp(**before), _fp(**after), target, added=added, section=section)
+
+
+def test_adding_at_the_end_of_its_own_section_passes_even_with_other_sections_after_it():
+    rules.assert_single_row_changed(_fp(D=[("A", 1)], E=[("B", 1)]), _fp(D=[("A", 1), ("N", 1)], E=[("B", 1)]), "N", added=True, section="D")
+
+
+def test_changing_the_target_in_place_passes_with_its_section():
+    rules.assert_single_row_changed(_fp(D=[("A", 1), ("B", 1)]), _fp(D=[("A", 2), ("B", 1)]), "A", section="D")
+
+
+@pytest.mark.parametrize("before,after,target,section,added", STRICT_REFUSED[:3])
+def test_the_id_only_form_is_as_strict_about_order_and_deletion(before, after, target, section, added):
+    with pytest.raises(rules.StrayChange):
+        rules.assert_single_row_changed(_fp(**before), _fp(**after), target, added=added)

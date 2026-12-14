@@ -15,7 +15,7 @@ class FakeStore:
         self.board = board or model.new_board("t")
         self.calls = []
 
-    def mutate(self, change, *, target, now, added=False):
+    def mutate(self, change, *, target, now, added=False, removed=False, upsert=False):
         self.calls.append((target, now, added))
         change(self.board)
         return self.board

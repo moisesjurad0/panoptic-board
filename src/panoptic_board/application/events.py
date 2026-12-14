@@ -6,6 +6,7 @@ each kind, so a page that reconnects after a gap learns the current board versio
 """
 from __future__ import annotations
 
+import ipaddress
 import threading
 from collections import deque
 from dataclasses import dataclass
@@ -49,10 +50,21 @@ class Subscription:
             self._cond.notify_all()
 
 
+def _is_loopback(peer: str) -> bool:
+    try:
+        return ipaddress.ip_address(peer).is_loopback
+    except ValueError:
+        return False
+
+
 class EventBus:
-    def __init__(self, *, max_clients: int = 16, max_per_peer: int = 4, backlog: int = 32):
-        """`max_clients` is the ceiling for the whole server; `max_per_peer` keeps one address from using all of it."""
+    def __init__(self, *, max_clients: int = 16, max_per_peer: int = 4, loopback_per_peer: int = 12, backlog: int = 32):
+        """`max_clients` is the ceiling for the whole server; `max_per_peer` keeps one remote address from using all of it.
+
+        Every tab on the machine itself (a browser, the editor's Simple Browser) arrives from the same loopback address, so that
+        address gets the roomier `loopback_per_peer`: it is the owner's own tabs, still under the global ceiling."""
         self._max, self._max_per_peer, self._backlog = max_clients, max_per_peer, backlog
+        self._loopback_per_peer = max(loopback_per_peer, max_per_peer)
         self._lock = threading.Lock()
         self._subs: list[Subscription] = []
         self._latest: dict[str, Event] = {}
@@ -67,7 +79,8 @@ class EventBus:
         with self._lock:
             if self._closed or len(self._subs) >= self._max:
                 raise TooManyClients("no room for another listener")
-            if sum(1 for s in self._subs if s.peer == peer) >= self._max_per_peer:
+            cap = self._loopback_per_peer if _is_loopback(peer) else self._max_per_peer
+            if sum(1 for s in self._subs if s.peer == peer) >= cap:
                 raise TooManyClients("this address already has its share of listeners")
             sub = Subscription(self, self._backlog, sorted(self._latest.values(), key=lambda e: e.id), peer)
             self._subs.append(sub)

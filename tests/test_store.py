@@ -152,3 +152,63 @@ def test_concurrent_writers_lose_nothing_on_any_system(path):
         t.join(60)
     assert errors == []
     assert len(store.load(path)["decisions"]) == 33  # 32 added + the fixture row
+
+
+# ---- Windows refuses to replace a file somebody has open: the write waits for it instead of failing
+def _spin_readers(path, n=3):
+    import threading
+    stop = threading.Event()
+
+    def spin():
+        while not stop.is_set():
+            try:
+                with open(path, "rb") as fh:
+                    fh.read()
+            except OSError:
+                pass
+
+    threads = [threading.Thread(target=spin, daemon=True) for _ in range(n)]
+    for t in threads:
+        t.start()
+    return stop, threads
+
+
+def test_writes_survive_readers_that_keep_the_file_open(path):
+    import threading
+    stop, threads = _spin_readers(path)
+    failures, done = [], []
+
+    def writer(tag):
+        for i in range(20):
+            try:
+                store.mutate(path, lambda b, i=i: model.note(b, "DB-INDEX", f"{tag}{i}", NOW, None), target="DB-INDEX", now=NOW)
+                done.append(1)
+            except Exception as exc:                                    # noqa: BLE001 - the test counts every kind of failure
+                failures.append(repr(exc))
+
+    ws = [threading.Thread(target=writer, args=(t,)) for t in "ab"]
+    [w.start() for w in ws]
+    [w.join() for w in ws]
+    stop.set()
+    [t.join() for t in threads]
+    assert not failures, failures[:3]
+    assert len(done) == 40 and store.load(path)["version"] == 1 + 40
+
+
+def test_replace_retries_a_permission_error_and_gives_up_loudly(path, monkeypatch):
+    real, calls = store.os.replace, []
+
+    def flaky(src, dst):
+        calls.append(1)
+        if len(calls) < 4:
+            raise PermissionError(5, "Access is denied")
+        return real(src, dst)
+
+    monkeypatch.setattr(store.os, "replace", flaky)
+    monkeypatch.setattr(store, "REPLACE_BACKOFF", (0.0,) * 8)
+    store.mutate(path, lambda b: model.note(b, "DB-INDEX", "x", NOW, None), target="DB-INDEX", now=NOW)
+    assert len(calls) == 4 and store.load(path)["version"] == 2
+    monkeypatch.setattr(store.os, "replace", lambda s, d: (_ for _ in ()).throw(PermissionError(5, "Access is denied")))
+    with pytest.raises(PermissionError):
+        store.mutate(path, lambda b: model.note(b, "DB-INDEX", "y", NOW, None), target="DB-INDEX", now=NOW)
+    assert not [p for p in path.parent.iterdir() if p.name.startswith(".board-") and p.suffix != ".lock"]

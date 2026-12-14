@@ -95,6 +95,6 @@ def handle(cmd, store: BoardStore, *, now: str) -> None:
     elif isinstance(cmd, MarkRead):
         store.mutate(lambda b: model.mark_read(b, cmd.section, cmd.id, now), target=cmd.id, now=now)
     elif isinstance(cmd, Drop):
-        store.mutate(lambda b: model.drop(b, cmd.section, cmd.id), target=cmd.id, now=now)
+        store.mutate(lambda b: model.drop(b, cmd.section, cmd.id), target=cmd.id, now=now, removed=True)
     else:
         raise BoardError(f"unknown command {type(cmd).__name__}")

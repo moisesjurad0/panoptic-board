@@ -258,7 +258,7 @@ def test_the_remote_listener_serves_the_page_with_its_own_host(stack):
 
 
 def test_thirty_streams_from_one_peer_do_not_lock_another_peer_out(server):
-    port, bus, _ = server(bus=EventBus(max_clients=16, max_per_peer=4))
+    port, bus, _ = server(bus=EventBus(max_clients=16, max_per_peer=4, loopback_per_peer=4))
     mine = []
     for _ in range(30):
         c, r = open_stream(port)

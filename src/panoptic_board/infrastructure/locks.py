@@ -1,6 +1,6 @@
 """The one place that knows how this operating system locks a file.
 
-`exclusive` waits for the lock (writers of one file take turns); `try_exclusive` gives up at once with `LockBusy`
+`exclusive` waits for the lock, boundedly (writers of one file take turns; a hung holder ends in `LockTimeout`); `try_exclusive` gives up at once with `LockBusy`
 (a job that must run only once). The lock belongs to the open handle, so it is released when the process dies.
 """
 from __future__ import annotations
@@ -22,6 +22,13 @@ except ImportError:  # POSIX
 
 class LockBusy(RuntimeError):
     """Another holder has the lock."""
+
+
+class LockTimeout(LockBusy):
+    """The holder did not let go within the wait: it is hung or very slow, and nobody is told to wait for ever."""
+
+
+WAIT_SECONDS = 120.0                              # a write holds the lock for milliseconds: two minutes means a stuck holder
 
 
 def _try_take(fh) -> bool:
@@ -51,15 +58,18 @@ def _release(fh) -> None:
 
 
 @contextlib.contextmanager
-def _held(path, wait: bool, poll: float = 0.02):
+def _held(path, wait: bool, poll: float = 0.02, timeout: float | None = None):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o666)
     fh = os.fdopen(fd, "r+b")
     try:
+        deadline = None if timeout is None else time.monotonic() + timeout
         while not _try_take(fh):
             if not wait:
                 raise LockBusy(str(path))
+            if deadline is not None and time.monotonic() >= deadline:
+                raise LockTimeout(f"{path} is still held after {timeout:g} s; the process that has it is stuck")
             time.sleep(poll)
         try:
             yield
@@ -69,9 +79,9 @@ def _held(path, wait: bool, poll: float = 0.02):
         fh.close()
 
 
-def exclusive(path):
-    """Waits for the lock on `path` and holds it for the `with` block."""
-    return _held(path, wait=True)
+def exclusive(path, timeout: float | None = WAIT_SECONDS):
+    """Waits up to `timeout` seconds (`None`: for ever) for the lock on `path` and holds it for the `with` block."""
+    return _held(path, wait=True, timeout=timeout)
 
 
 def try_exclusive(path):

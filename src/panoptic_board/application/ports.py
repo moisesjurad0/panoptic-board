@@ -99,7 +99,8 @@ class AnswerLog(Protocol):
 class BoardStore(Protocol):
     """The board file, written by one change at a time: lock, re-read, change, prove, bump the version, replace."""
 
-    def mutate(self, change: Callable[[dict], object], *, target: str, now: str, added: bool = False) -> dict: ...
+    def mutate(self, change: Callable[[dict], object], *, target: str, now: str, added: bool = False, removed: bool = False,
+               upsert: bool = False) -> dict: ...
 
     def load(self) -> dict: ...
 

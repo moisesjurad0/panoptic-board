@@ -190,8 +190,8 @@ def _line(board: dict) -> str:
     return f"{n['decisions']} decisions open, {n['running']} running, {n['actions']} actions for you, {n['inbox']} unread"
 
 
-def _write(args, change, target: str, message: str, added: bool = False) -> int:
-    store.mutate(args.board, change, target=target, now=args.now, added=added)
+def _write(args, change, target: str, message: str, added: bool = False, upsert: bool = False) -> int:
+    store.mutate(args.board, change, target=target, now=args.now, added=added, upsert=upsert)
     if args.git:
         store.git_commit(args.board, message)
     print(f"{message.split(': ', 1)[-1]} · {_line(store.load(args.board))}")
@@ -426,11 +426,11 @@ def _run(args) -> int:
     if args.cmd == "agent":
         return _write(args, lambda b: model.set_agent(b, args.id, now, title=args.title, state=args.state, row=args.row, model=args.model,
                                                       steps_done=args.steps_done, steps_total=args.steps_total, last_step=args.last_step),
-                      args.id, f"chore(board): agent {args.id}")
+                      args.id, f"chore(board): agent {args.id}", upsert=True)
     if args.cmd == "health":
         return _write(args, lambda b: model.set_health(b, args.id, args.severity, args.title, now, source=args.source,
                                                        command=args.command, known=args.known, detail=args.detail),
-                      args.id, f"chore(board): health {args.id}")
+                      args.id, f"chore(board): health {args.id}", upsert=True)
     if args.cmd == "chat":
         cid = model.next_chat_id(store.load(path))      # if another writer takes it first, the write is refused, not misfiled
         return _write(args, lambda b: model.add_chat(b, args.who, args.text, now), cid, f"chore(board): chat add {cid}", added=True)
