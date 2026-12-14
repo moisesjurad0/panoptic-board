@@ -9,6 +9,7 @@ that fails is never stored: the last good answer goes out marked `stale`, and th
 from __future__ import annotations
 
 import gzip
+import hashlib
 import json
 import threading
 import time
@@ -49,6 +50,12 @@ def _snapshot(version: str, generated_at: str, stale: bool, data: bytes) -> Boar
                          f'"{version}"' if not stale else f'"{version}.stale"')
 
 
+def _content_hash(model: dict) -> str:
+    """The model without its `now`: two computations a minute apart that found nothing new have the same hash."""
+    rest = {k: v for k, v in model.items() if k != "now"} if isinstance(model, dict) else model
+    return hashlib.sha1(json.dumps(rest, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode("utf-8")).hexdigest()
+
+
 @dataclass
 class _Failure:
     fingerprint: str
@@ -65,6 +72,8 @@ class BoardService:
         self._retry_after = retry_after
         self._lock = threading.RLock()
         self._good: BoardSnapshot | None = None
+        self._good_fp: str | None = None          # the fingerprint `_good` was last confirmed for (its version may be an older one)
+        self._good_content = ""                   # hash of the model without its clock: what «the same content» means
         self._stale: BoardSnapshot | None = None
         self._inflight: Future | None = None
         self._failure: _Failure | None = None
@@ -88,7 +97,7 @@ class BoardService:
             return self._serve_stale()
         with self._lock:
             good = self._good
-            if good is not None and good.version == fingerprint:
+            if good is not None and self._good_fp == fingerprint:
                 self._hits += 1
                 return good
             failure = self._failure
@@ -122,8 +131,22 @@ class BoardService:
     def _lead(self, flight: Future, fingerprint: str) -> None:
         started = self._clock()
         try:
-            data = json.dumps(self.source.compute(self._now()), ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-            made = _snapshot(fingerprint, datetime.now().strftime("%Y-%m-%dT%H:%M:%S"), False, data)
+            model = self.source.compute(self._now())
+            data = json.dumps(model, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            content = _content_hash(model)
+            refreshing = bool(getattr(self.source, "refreshing", lambda: False)())
+            with self._lock:
+                same = self._good if (self._good is not None and not self._good.stale and not refreshing
+                                      and content == self._good_content) else None
+            if same is not None:
+                # only the clock (and so the fingerprint) moved: the version, and with it the ETag, stays
+                with self._lock:
+                    self._good_fp, self._failure, self._last_error = fingerprint, None, ""
+                    self._last_ms = int((self._clock() - started) * 1000)
+                    self._inflight = None
+                flight.set_result(same)
+                return
+            made = _snapshot(fingerprint, datetime.now().strftime("%Y-%m-%dT%H:%M:%S"), refreshing, data)
         except Exception as exc:
             with self._lock:
                 self._failure = _Failure(fingerprint, self._clock(), f"{type(exc).__name__}: {exc}")
@@ -136,7 +159,8 @@ class BoardService:
                 flight.set_result(self._staled(good))
             return
         with self._lock:
-            self._good, self._stale, self._failure, self._last_error = made, None, None, ""
+            self._good, self._good_fp, self._good_content = made, fingerprint, content
+            self._stale, self._failure, self._last_error = None, None, ""
             self._last_ms = int((self._clock() - started) * 1000)
             self._inflight = None
         flight.set_result(made)

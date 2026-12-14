@@ -30,8 +30,16 @@ def test_a_list_of_etags_and_a_weak_one_also_match(local):
 def test_a_change_in_the_data_changes_the_etag(stack, local):
     first = local.get(url("/api/v1/board"))
     stack["board"].fingerprint_value = "fp-2"
+    stack["board"].data = {"conteo": {"decisiones": 3}, "cards": []}
     second = local.get(url("/api/v1/board"), headers={"If-None-Match": first.headers["etag"]})
     assert second.status_code == 200 and second.headers["etag"] == '"fp-2"' and stack["board"].computed == 2
+
+
+def test_a_new_fingerprint_over_the_same_content_is_still_a_304(stack, local):
+    first = local.get(url("/api/v1/board"))
+    stack["board"].fingerprint_value = "fp-2"                       # the minute moved, nothing else did
+    second = local.get(url("/api/v1/board"), headers={"If-None-Match": first.headers["etag"]})
+    assert second.status_code == 304 and stack["board"].computed == 2
 
 
 def test_the_board_is_gzipped_when_the_client_accepts_it(local):

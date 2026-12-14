@@ -11,6 +11,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Profiles: the `generic` profile and the `panoptic_board.profiles` entry-point group for private ones.
 - Layer contracts (`import-linter`) and architecture tests that can fail; CI on Linux, macOS and Windows.
 
+### Changed
+- Board version: it follows the content, not the fingerprint. A recomputation that finds the same model (ignoring its `now`) keeps the version and the `ETag`, so the page gets a `304` every minute instead of a full answer. A source may declare `refreshing()`; its answer is then served marked `stale` until it finishes.
+
 ### Fixed
 - Server: CORS headers are sent only to the exact served origin (no more echo of `null`, `file://` or any `localhost:*`); a trailing slash is a 404 instead of a redirect that dropped the secret; the Tailscale listener no longer shows the answers tray; `HEAD` works on every read route.
 - A chat day or message id with a trailing newline, or with digits of another script, was accepted by the query patterns.

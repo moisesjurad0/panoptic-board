@@ -183,3 +183,49 @@ def test_the_model_is_json_serialisable_or_the_computation_fails_cleanly():
     svc, _ = service(Weird())
     with pytest.raises(BoardUnavailable):
         svc.get()
+
+
+# ---------------------------------------------------------------- F3: the version follows the content, not the minute
+class Ticking(Source):
+    """A source whose fingerprint moves every minute (the agents window) while the data stays the same."""
+
+    def compute(self, now):
+        self.calls += 1
+        return {"agents": 3, "now": now}
+
+
+def ticking_service(source):
+    clock = {"t": 100.0, "now": "2026-12-14 10:00"}
+    return BoardService(source, now=lambda: clock["now"], clock=lambda: clock["t"], retry_after=30), clock
+
+
+def test_a_new_fingerprint_with_the_same_content_keeps_the_version_so_the_page_gets_a_304():
+    src = Ticking()
+    svc, clock = ticking_service(src)
+    first = svc.get()
+    src.fp, clock["now"] = "b", "2026-12-14 10:01"
+    second = svc.get()
+    assert src.calls == 2                               # it was recomputed to find out...
+    assert second.version == first.version == "a" and second.etag == first.etag    # ...and nothing moved
+    assert svc.get().etag == first.etag and src.calls == 2                         # and the new fingerprint is now a hit
+
+
+def test_a_new_fingerprint_with_other_content_is_a_new_version():
+    src = Ticking()
+    svc, clock = ticking_service(src)
+    first = svc.get()
+    src.fp = "b"
+    src.compute = lambda now: {"agents": 4, "now": now}
+    second = svc.get()
+    assert second.version == "b" and second.etag != first.etag
+
+
+def test_a_source_that_is_refreshing_its_library_is_served_marked_stale_until_it_finishes():
+    src = Ticking()
+    src.refreshing = lambda: True
+    svc, _ = ticking_service(src)
+    shown = svc.get()
+    assert shown.stale is True and shown.etag.endswith('.stale"')
+    src.fp, src.refreshing = "b", lambda: False         # the background rebuild ended: the generation moved the fingerprint
+    done = svc.get()
+    assert done.stale is False and done.version == "b"
