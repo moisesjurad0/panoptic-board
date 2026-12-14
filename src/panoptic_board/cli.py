@@ -7,6 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import __version__, build, model, profiles, server, store, tray
+from .application.commands import board as commands
 from .model import BoardError
 
 DEFAULT_BOARD = "board.json"
@@ -197,6 +198,15 @@ def _write(args, change, target: str, message: str, added: bool = False) -> int:
     return 0
 
 
+def _handle(args, cmd, message: str) -> int:
+    """One board command through the shared handlers (the same ones any other adapter uses), then the optional commit and the board line."""
+    commands.handle(cmd, store.FileBoardStore(args.board), now=args.now)
+    if args.git:
+        store.git_commit(args.board, message)
+    print(f"{message.split(': ', 1)[-1]} · {_line(store.load(args.board))}")
+    return 0
+
+
 def _profile(args):
     from . import profiles
     options = {"feeds": args.feeds, "db": args.db}
@@ -364,21 +374,18 @@ def _run(args) -> int:
         return 0
     if args.cmd == "add":
         doc = {"title": args.doc_title, "path": args.doc_path} if args.doc_path else None
-        return _write(args, lambda b: model.add_row(b, args.kind, args.id, args.group, args.question, today,
-                                                    recommendation=args.recommendation, context=args.context, doc=doc),
-                      args.id, f"chore(board): add {args.id}", added=True)
+        return _handle(args, commands.AddRow(args.kind, args.id, args.group, args.question, recommendation=args.recommendation,
+                                             context=args.context, doc=doc), f"chore(board): add {args.id}")
     if args.cmd == "note":
-        return _write(args, lambda b: model.note(b, args.id, args.text, now, args.evidence), args.id, f"chore(board): note {args.id}")
+        return _handle(args, commands.NoteRow(args.id, args.text, tuple(args.evidence)), f"chore(board): note {args.id}")
     if args.cmd == "go":
-        return _write(args, lambda b: model.go(b, args.id, now), args.id, f"chore(board): go {args.id}")
+        return _handle(args, commands.GoRow(args.id), f"chore(board): go {args.id}")
     if args.cmd == "close":
-        return _write(args, lambda b: model.close(b, args.id, args.text, now, args.evidence), args.id, f"chore(board): close {args.id}")
+        return _handle(args, commands.CloseRow(args.id, args.text, tuple(args.evidence)), f"chore(board): close {args.id}")
     if args.cmd == "card":
-        blocker = {"kind": args.blocked_by, "by": args.blocker} if args.blocked_by else None
-        return _write(args, lambda b: model.set_card(b, args.id, args.status, now, title=args.title, note=args.note,
-                                                     icon=args.icon, priority=args.priority, blocker=blocker),
-                      args.id, f"chore(board): card {args.id} {args.status}",
-                      added=not model.find_card(store.load(path), args.id))
+        blocker = (args.blocked_by, args.blocker) if args.blocked_by else None
+        return _handle(args, commands.SetCard(args.id, args.status, title=args.title, note=args.note, icon=args.icon,
+                                              priority=args.priority, blocker=blocker), f"chore(board): card {args.id} {args.status}")
     if args.cmd == "serve":  # pragma: no cover - a blocking loop
         store.load(path)
         server.serve(path, args.port)
@@ -394,7 +401,7 @@ def _run(args) -> int:
         return 0
     if args.sub in ("star", "unstar"):
         section = "chats" if args.cmd == "chat" else args.cmd
-        return _write(args, lambda b: model.star(b, section, args.id, args.sub == "star"), args.id, f"chore(board): {args.sub} {args.id}")
+        return _handle(args, commands.Star(section, args.id, args.sub == "star"), f"chore(board): {args.sub} {args.id}")
     if args.cmd == "outbox":
         if args.sub == "add":
             return _write(args, lambda b: model.add_outbox(b, args.id, args.to, args.text, now, channel=args.channel),
@@ -415,7 +422,7 @@ def _run(args) -> int:
         return _write(args, lambda b: model.close_brief(b, args.id, args.text, now), args.id, f"chore(board): brief close {args.id}")
     if args.cmd in ("agent", "health") and args.sub in ("drop", "clear"):
         section = "agents" if args.cmd == "agent" else "health"
-        return _write(args, lambda b: model.drop(b, section, args.id), args.id, f"chore(board): {args.cmd} {args.sub} {args.id}")
+        return _handle(args, commands.Drop(section, args.id), f"chore(board): {args.cmd} {args.sub} {args.id}")
     if args.cmd == "agent":
         return _write(args, lambda b: model.set_agent(b, args.id, now, title=args.title, state=args.state, row=args.row, model=args.model,
                                                       steps_done=args.steps_done, steps_total=args.steps_total, last_step=args.last_step),
@@ -428,7 +435,7 @@ def _run(args) -> int:
         cid = model.next_chat_id(store.load(path))      # if another writer takes it first, the write is refused, not misfiled
         return _write(args, lambda b: model.add_chat(b, args.who, args.text, now), cid, f"chore(board): chat add {cid}", added=True)
     if args.cmd in ("inbox", "docs"):
-        return _write(args, lambda b: model.mark_read(b, args.cmd, args.id, now), args.id, f"chore(board): read {args.id}")
+        return _handle(args, commands.MarkRead(args.cmd, args.id), f"chore(board): read {args.id}")
     raise BoardError(f"unknown command {args.cmd}")  # pragma: no cover
 
 

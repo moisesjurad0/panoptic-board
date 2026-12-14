@@ -91,3 +91,16 @@ def git_commit(path, message: str) -> None:
     run = lambda *a: subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True, text=True)
     run("add", "--", path.name)
     run("commit", "-q", "-m", message, "--", path.name)
+
+
+class FileBoardStore:
+    """The `BoardStore` port over a board file: the same lock, the same proof, the same atomic replace for every writer."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+
+    def mutate(self, change, *, target: str, now: str, added: bool = False) -> dict:
+        return mutate(self.path, change, target=target, now=now, added=added)
+
+    def load(self) -> dict:
+        return load(self.path)
