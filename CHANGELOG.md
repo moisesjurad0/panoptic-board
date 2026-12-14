@@ -12,6 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Layer contracts (`import-linter`) and architecture tests that can fail; CI on Linux, macOS and Windows.
 
 ### Fixed
+- Server: CORS headers are sent only to the exact served origin (no more echo of `null`, `file://` or any `localhost:*`); a trailing slash is a 404 instead of a redirect that dropped the secret; the Tailscale listener no longer shows the answers tray; `HEAD` works on every read route.
 - A chat day or message id with a trailing newline, or with digits of another script, was accepted by the query patterns.
 - `pyproject.toml` could not be built: `keywords` and `classifiers` had slid under `[project.optional-dependencies]`.
 - The board file and the tray were not locked on Windows; concurrent writers could lose a row (one lock for every system, `infrastructure/locks.py`).

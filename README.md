@@ -236,7 +236,9 @@ A private setup can plug its own data in with a profile package registered under
 Its port and secret live in `--settings` (default `<data dir>/<profile>-server.json`), apart from any other server's.
 It binds `127.0.0.1` and refuses a foreign `Host` or `Origin`, a missing or wrong secret (404), and a post that is not JSON.
 `--remote` adds one listener on this machine's Tailscale address (`100.64.0.0/10`): it answers only tailnet peers and is read
-only. Nothing a request carries is ever used to build a file path. The access log is off because the request line holds the secret;
+only, and it does not show the answers tray. A browser may read an answer only from the exact origin the server is reached on
+(`http://127.0.0.1:<port>`); `file://` and `null` are answered but get no CORS headers. A trailing slash is a plain 404, never a redirect.
+Nothing a request carries is ever used to build a file path. The access log is off because the request line holds the secret;
 on Windows the ACL of your profile folder, not the file mode, protects the settings file.
 
 ## Using it with agents

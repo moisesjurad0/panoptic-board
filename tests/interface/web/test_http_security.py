@@ -35,13 +35,23 @@ def test_a_foreign_origin_is_refused(local, origin):
     assert local.get(HEALTH, headers={"Origin": origin}).status_code == 403
 
 
-@pytest.mark.parametrize("origin", [None, "null", "file://", f"http://127.0.0.1:{PORT}", "http://127.0.0.1", "http://localhost:3000"])
-def test_a_file_page_a_script_and_a_loopback_page_may_read(local, origin):
+@pytest.mark.parametrize("origin", [None, "null", "file://", f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}", "http://127.0.0.1", "http://localhost:3000"])
+def test_a_file_page_a_script_and_a_loopback_page_are_answered(local, origin):
     headers = {} if origin is None else {"Origin": origin}
-    response = local.get(HEALTH, headers=headers)
+    assert local.get(HEALTH, headers=headers).status_code == 200
+
+
+@pytest.mark.parametrize("origin", [f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}"])
+def test_only_the_exact_served_origins_may_read_the_answer(local, origin):
+    response = local.get(HEALTH, headers={"Origin": origin})
+    assert response.headers["access-control-allow-origin"] == origin and "Origin" in response.headers["vary"]
+
+
+@pytest.mark.parametrize("origin", ["null", "file://", "http://127.0.0.1", "http://localhost:3000", f"http://127.0.0.1:{PORT + 1}"])
+def test_an_origin_that_is_not_the_served_one_is_answered_but_never_allowed_to_read(local, origin):
+    response = local.get(HEALTH, headers={"Origin": origin})
     assert response.status_code == 200
-    if origin is not None:
-        assert response.headers["access-control-allow-origin"] == origin and "Origin" in response.headers["vary"]
+    assert "access-control-allow-origin" not in response.headers
 
 
 def test_a_foreign_origin_gets_no_cors_headers_at_all(local):
@@ -141,12 +151,19 @@ def test_other_verbs_on_the_data_routes_are_not_allowed(local):
         assert getattr(local, verb)(url("/api/v1/board")).status_code == 405
 
 
-def test_the_preflight_of_the_json_post_is_answered_for_a_local_origin(local):
-    response = local.options(url("/api/v1/answers"), headers={"Origin": "null", "Access-Control-Request-Method": "POST"})
+def test_the_preflight_of_the_json_post_is_answered_for_the_served_origin(local):
+    response = local.options(url("/api/v1/answers"), headers={"Origin": f"http://127.0.0.1:{PORT}", "Access-Control-Request-Method": "POST"})
     assert response.status_code == 204
-    assert response.headers["access-control-allow-origin"] == "null"
+    assert response.headers["access-control-allow-origin"] == f"http://127.0.0.1:{PORT}"
     assert response.headers["access-control-allow-private-network"] == "true"
     assert "content-type" in response.headers["access-control-allow-headers"].lower()
+
+
+@pytest.mark.parametrize("origin", ["null", "file://", "http://localhost:3000"])
+def test_the_preflight_of_any_other_local_origin_grants_nothing(local, origin):
+    response = local.options(url("/api/v1/answers"), headers={"Origin": origin, "Access-Control-Request-Method": "POST"})
+    assert response.status_code == 204
+    assert not [h for h in response.headers if h.startswith("access-control-")]
 
 
 def test_the_preflight_of_a_foreign_origin_is_refused(local):
@@ -259,3 +276,35 @@ def test_a_real_socket_listens_on_127_0_0_1_and_nowhere_else(stack):
     finally:
         server.should_exit = True
         thread.join(10)
+
+
+# ---------------------------------------------------------------- F2 follow-ups (verifier): redirect, tray over the tailnet, HEAD
+@pytest.mark.parametrize("path", ["/api/v1/board/", "/api/v1/health/", "/api/v1/chats/index/", "/api/v1/answers/"])
+def test_a_trailing_slash_is_a_plain_404_and_never_a_redirect_that_drops_the_secret(local, path):
+    response = local.get(url(path), follow_redirects=False)
+    assert response.status_code == 404
+    assert "location" not in response.headers
+    assert SECRET not in response.text
+
+
+@pytest.mark.parametrize("path", ["/api/v1/answers", "/envios", "/respuestas"])
+def test_the_remote_listener_does_not_show_the_tray(stack, remote, local, path):
+    stack["tray"].rows["abcdefgh12"] = {"row": "API-INDEX", "text": "secret words", "state": "queued", "received": "x"}
+    gone = remote.get(url(path))
+    nothing = remote.get("/api/v1/health")             # the gate's own 404: no secret, nothing to find
+    assert (gone.status_code, gone.content) == (nothing.status_code, nothing.content) == (404, nothing.content)
+    assert local.get(url("/envios")).status_code == 200            # the local listener still reads its own tray
+
+
+@pytest.mark.parametrize("path", ["/api/v1/health", "/api/v1/chats/index", "/api/v1/chats/search?q=tailscale", "/api/v1/answers", "/envios"])
+def test_head_answers_like_get_without_a_body(local, path):
+    got, head = local.get(url(path)), local.head(url(path))
+    assert head.status_code == got.status_code == 200
+    assert head.content == b""
+    assert head.headers["content-type"] == got.headers["content-type"]
+    assert head.headers["cache-control"] == "no-store"
+
+
+def test_head_on_a_missing_route_is_the_same_404_as_get(local):
+    assert local.head(url("/api/v1/nothing")).status_code == 404
+    assert local.head("/api/v1/health").status_code == 404

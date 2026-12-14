@@ -21,6 +21,7 @@ TAILSCALE_NET = ipaddress.ip_network("100.64.0.0/10")        # the only addresse
 LOOPBACK = "127.0.0.1"
 MAX_BODY = 16 * 1024
 READ_VERBS = frozenset({"GET", "HEAD", "OPTIONS"})
+TRAY_PATHS = frozenset({"/api/v1/answers", "/respuestas", "/envios"})      # the tray is not the board: never over the tailnet
 _LOCAL_ORIGIN = re.compile(r"http://(?:127\.0\.0\.1|localhost)(?::[0-9]{1,5})?")
 
 
@@ -76,6 +77,9 @@ class Gate:
     def __init__(self, app, *, secret: str, listener: Listener):
         self.app, self.secret, self.listener = app, secret, listener
         self._hosts = listener.hosts()
+        # A browser may read an answer only from the page the server itself serves: the exact host it was reached on.
+        # «null», «file://» and any other local port are answered (a script, the board opened as a file) but never allowed to read.
+        self._cors_origins = frozenset(f"http://{host}" for host in self._hosts)
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "websocket":
@@ -87,7 +91,7 @@ class Gate:
         headers = scope.get("headers", [])
         origin_values = _header(headers, b"origin")
         origin = origin_values[0] if len(origin_values) == 1 else (None if not origin_values else "<many>")
-        out = _Out(send, origin if origin_allowed(origin) else None)
+        out = _Out(send, origin if origin in self._cors_origins else None)
         verdict = self._check(scope, headers, origin)
         if isinstance(verdict, int):
             await out.reply(verdict, allow=",".join(sorted(READ_VERBS)) if verdict == 405 else None)
@@ -132,6 +136,8 @@ class Gate:
             return 404
         if self.listener.remote and scope["method"] not in READ_VERBS:
             return 405
+        if self.listener.remote and rest in TRAY_PATHS:
+            return 404
         return rest
 
     def _strip_secret(self, path: str) -> str | None:
@@ -198,7 +204,9 @@ class _Out:
         await self({"type": "http.response.body", "body": b""})
 
     async def preflight(self) -> None:
-        headers = [(b"access-control-allow-methods", b"GET, POST, OPTIONS"), (b"access-control-allow-headers", b"content-type"),
-                   (b"access-control-allow-private-network", b"true"), (b"access-control-max-age", b"600"), (b"content-length", b"0")]
+        headers = [(b"content-length", b"0")]
+        if self._origin is not None:               # nothing is granted to an origin that is not the served one
+            headers += [(b"access-control-allow-methods", b"GET, POST, OPTIONS"), (b"access-control-allow-headers", b"content-type"),
+                        (b"access-control-allow-private-network", b"true"), (b"access-control-max-age", b"600")]
         await self({"type": "http.response.start", "status": 204, "headers": headers})
         await self({"type": "http.response.body", "body": b""})

@@ -24,6 +24,7 @@ from .security import Gate, Listener
 _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _ID = re.compile(r"[A-Za-z0-9_-]{1,80}")
 _JSON = "application/json"
+_READ = ["GET", "HEAD"]
 
 
 def _accepts_gzip(request: Request) -> bool:
@@ -77,7 +78,7 @@ def _rss_mb() -> float | None:
 def create_app(*, secret: str, listener: Listener, queries: ChatQueries, board: BoardService | None = None,
                tray: AnswerTray | None = None, now: Callable[[], str] | None = None) -> FastAPI:
     stamp = now or (lambda: datetime.now().strftime("%Y-%m-%d %H:%M"))
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, title="panoptic-board")
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False, title="panoptic-board")
     cpu = _Cpu()
 
     def fail(status: int, message: str) -> JSONResponse:
@@ -112,11 +113,11 @@ def create_app(*, secret: str, listener: Listener, queries: ChatQueries, board: 
         return Response(payload, media_type=_JSON, headers=headers)
 
     # ---- the chats
-    @app.get("/api/v1/chats/index")
+    @app.api_route("/api/v1/chats/index", methods=_READ)
     def chat_index():
         return queries.history_index(stamp())
 
-    @app.get("/api/v1/chats/days/{day}")
+    @app.api_route("/api/v1/chats/days/{day}", methods=_READ)
     def chat_day(day: str, limit: str | None = None, before: str | None = None):
         if not _DAY.fullmatch(day):
             return fail(404, "no such day")
@@ -125,14 +126,14 @@ def create_app(*, secret: str, listener: Listener, queries: ChatQueries, board: 
             return fail(404, "no such day")
         return view
 
-    @app.get("/api/v1/chats/search")
+    @app.api_route("/api/v1/chats/search", methods=_READ)
     def chat_search(q: str | None = None, limit: str | None = None, before: str | None = None):
         if q is None:
             return fail(400, "q is needed")
         found = queries.search_messages(q, _int(limit, 20), _int(before, None))
         return {"hits": found["items"], "next": found["next"], "truncated": found["truncated"]}
 
-    @app.get("/api/v1/messages/{message_id}")
+    @app.api_route("/api/v1/messages/{message_id}", methods=_READ)
     def get_message(message_id: str):
         if not _ID.fullmatch(message_id):
             return fail(404, "no such message")
@@ -142,7 +143,7 @@ def create_app(*, secret: str, listener: Listener, queries: ChatQueries, board: 
             return fail(404, "no such message")
 
     # ---- health: answered by the listener that serves the page, so it cannot say «ok» with nobody listening
-    @app.get("/api/v1/health")
+    @app.api_route("/api/v1/health", methods=_READ)
     def health():
         status = queries.status()
         messages = status["projections"].get("messages", {})
@@ -177,7 +178,7 @@ def create_app(*, secret: str, listener: Listener, queries: ChatQueries, board: 
         for path in ("/api/v1/answers", "/respuestas"):
             app.add_api_route(path, take_answer, methods=["POST"])
         for path in ("/api/v1/answers", "/envios"):
-            app.add_api_route(path, list_answers, methods=["GET"])
+            app.add_api_route(path, list_answers, methods=_READ)
 
     app.add_middleware(Gate, secret=secret, listener=listener)
     return app
