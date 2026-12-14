@@ -6,11 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased]
 
 ### Added
+- `panoptic-board serve --profile NAME`: a FastAPI server under a secret path with the contract of the old server ported as tests (host, origin and secret checks, JSON-only posts of at most 16 KB, a read-only Tailscale listener) and `/api/v1/board` (ETag, gzip, single-flight, stale fallback), chats, health and answers. It keeps its own settings file.
 - `panoptic-board index`, `mcp` and `doctor`: a SQLite read model over a folder of `feed-N.md` conversation files (full-text search with FTS5, incremental and idempotent ingest, one writer at a time, atomic rebuild) and eight read-only MCP tools over it.
 - Profiles: the `generic` profile and the `panoptic_board.profiles` entry-point group for private ones.
 - Layer contracts (`import-linter`) and architecture tests that can fail; CI on Linux, macOS and Windows.
 
 ### Fixed
+- A chat day or message id with a trailing newline, or with digits of another script, was accepted by the query patterns.
 - `pyproject.toml` could not be built: `keywords` and `classifiers` had slid under `[project.optional-dependencies]`.
 - The board file and the tray were not locked on Windows; concurrent writers could lose a row (one lock for every system, `infrastructure/locks.py`).
 - The local server answered a refused `POST` without reading its body, which reset the connection on Windows (a flaky test).
