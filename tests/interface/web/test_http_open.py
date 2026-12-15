@@ -55,6 +55,12 @@ def test_a_body_without_a_path_string_is_refused(stack, opener, body):
     assert r.status_code in (400, 403) and opener.seen == []
 
 
+def test_a_deeply_nested_body_is_a_400_not_a_500(stack, opener):
+    r = make_client(stack, opener=opener).post(url("/api/v1/abrir"), content="[" * 5000,
+                                               headers={"Content-Type": "application/json"})
+    assert r.status_code == 400 and opener.seen == []
+
+
 def test_only_a_post_opens_anything(stack, opener):
     c = make_client(stack, opener=opener)
     r = c.get(url(f"/api/v1/abrir?path={LINKED}"))

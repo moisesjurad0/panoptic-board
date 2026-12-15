@@ -318,7 +318,7 @@ def create_app(*, secret: str, listener: Listener, queries: ChatQueries, board: 
         async def open_in_editor(request: Request):
             try:
                 body = json.loads(await request.body())
-            except ValueError:
+            except (ValueError, RecursionError):
                 return fail(400, "the request is not valid")
             path = body.get("path") if isinstance(body, dict) else None
             if not _openable_shape(path) or board is None:
