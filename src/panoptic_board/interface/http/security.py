@@ -2,7 +2,8 @@
 
 Any web page open on this machine can reach a local port, so a request is refused unless every check passes, in the
 order the server that runs today has always run them: where it comes from (the remote listener), the `Host` it asks
-for (DNS rebinding), the `Origin` it claims (other pages), the secret path segment (the lock), and only then the verb.
+for (DNS rebinding), the `Origin` it claims (other pages; a post only from no Origin or the served one), the secret path segment
+(the lock), who the browser says is asking (Fetch Metadata: another site may only navigate here), and only then the verb.
 A post must be JSON and small. Nothing a request carries is ever used to build a file path: the secret is stripped
 from the path here, and what is left is matched against a fixed set of routes.
 
@@ -55,8 +56,28 @@ class Listener:
 
 
 def origin_allowed(origin: str | None) -> bool:
-    """No Origin (curl, a hook), «null» or «file://» (the board opened as a file) or a page served from this machine."""
+    """No Origin (curl, a hook), «null» or «file://» (the board opened as a file) or a page served from this machine: who may READ.
+    A post is narrower (the gate): no Origin, or exactly `http://<the Host it was reached on>`."""
     return origin is None or origin in ("null", "file://") or bool(_LOCAL_ORIGIN.fullmatch(origin))
+
+
+def _fetch_allowed(headers, method: str, rest: str) -> bool:
+    """Fetch Metadata: another site (or another port of this machine: `same-site`) may open a page of this server, never pull a file or
+    an answer out of it. A `<script src>` is not stopped by CORS (a script is run, not read), and the chat files assign globals.
+    Only a GET or HEAD navigation is allowed (VS Code's Simple Browser frames the page from a webview: a cross-site navigation), and the
+    renderers under `/vendor/`, which a sandboxed preview loads from an opaque origin and which hold nothing private. A request without
+    the header (curl, a hook, an old browser) is judged by the other checks alone."""
+    sites = _header(headers, b"sec-fetch-site")
+    if not sites:
+        return True
+    if len(sites) != 1:
+        return False
+    if sites[0].strip().lower() not in ("cross-site", "same-site"):
+        return True                                                   # same-origin, or `none` (an address typed or a bookmark)
+    modes = _header(headers, b"sec-fetch-mode")
+    if len(modes) == 1 and modes[0].strip().lower() == "navigate" and method in ("GET", "HEAD"):
+        return True
+    return rest.startswith("/vendor/") and ".." not in rest
 
 
 class _BodyTooLarge(Exception):
@@ -137,9 +158,13 @@ class Gate:
                 return 403
         elif not origin_allowed(origin):
             return 403
+        if scope["method"] == "POST" and origin is not None and origin != f"http://{host}":
+            return 403                    # a write comes from a script (no Origin) or from the page this very server serves, nothing else
         rest = self._strip_secret(scope["path"])
         if rest is None:
             return 404
+        if not _fetch_allowed(headers, scope["method"], rest):
+            return 403
         if self.listener.remote and scope["method"] not in READ_VERBS:
             return 405
         if self.listener.remote and rest in TRAY_PATHS:

@@ -237,7 +237,10 @@ Its port and secret live in `--settings` (default `<data dir>/<profile>-server.j
 It binds `127.0.0.1` and refuses a foreign `Host` or `Origin`, a missing or wrong secret (404), and a post that is not JSON.
 `--remote` adds one listener on this machine's Tailscale address (`100.64.0.0/10`): it answers only tailnet peers and is read
 only, and it does not show the answers tray. A browser may read an answer only from the exact origin the server is reached on
-(`http://127.0.0.1:<port>`); `file://` and `null` are answered but get no CORS headers. A trailing slash is a plain 404, never a redirect.
+(`http://127.0.0.1:<port>`); `file://` and `null` are answered but get no CORS headers. A post is taken only without an `Origin`
+(a script) or from exactly that origin. A browser request another site makes (`Sec-Fetch-Site: cross-site` or `same-site`) is refused
+unless it is a GET or HEAD navigation (so VS Code's Simple Browser can still frame the page) or asks for `/vendor/`: a `<script src>`
+on another page cannot pull the chats out. A trailing slash is a plain 404, never a redirect.
 Nothing a request carries is ever used to build a file path. The access log is off because the request line holds the secret;
 on Windows the ACL of your profile folder, not the file mode, protects the settings file.
 

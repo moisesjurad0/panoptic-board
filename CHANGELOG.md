@@ -18,6 +18,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Changed
 - Board version: it follows the content, not the fingerprint. A recomputation that finds the same model (ignoring its `now`) keeps the version and the `ETag`, so the page gets a `304` every minute instead of a full answer. A source may declare `refreshing()`; its answer is then served marked `stale` until it finishes.
 
+### Security
+- Server: Fetch Metadata. A request another site makes (`Sec-Fetch-Site: cross-site` or `same-site`) is refused with `403` unless it is a `GET`/`HEAD` navigation (VS Code's Simple Browser still frames the page) or asks for `/vendor/` (the renderers a sandboxed preview loads). With the secret, a `<script src>` on any page used to run the chat files (`historial/*.js`, `telemetria/telemetria.js`, `servidor-local.js`) and read their globals. Requests without the header (curl, hooks) are unchanged.
+- Server: a `POST` is taken only without an `Origin` or from exactly `http://<the Host it was reached on>`; `null`, `file://` and any other local port are refused (they were already denied by the browser's preflight; now the server refuses them too).
+
 ### Fixed
 - Server: CORS is granted only when `Origin` is `http://<the Host the page was reached on>` (`localhost:p` no longer reads what `127.0.0.1:p` serves); a route that does not exist with the right secret is the very same empty 404 as a wrong secret (it used to answer `{"detail":"Not Found"}`).
 - Server: CORS headers are sent only to the exact served origin (no more echo of `null`, `file://` or any `localhost:*`); a trailing slash is a 404 instead of a redirect that dropped the secret; the Tailscale listener no longer shows the answers tray; `HEAD` works on every read route.

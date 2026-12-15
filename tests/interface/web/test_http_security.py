@@ -337,3 +337,88 @@ def test_the_preflight_of_the_tray_is_a_404_on_the_tailnet_and_a_204_here(remote
     headers = {"Origin": f"http://100.64.0.9:{PORT}", "Access-Control-Request-Method": "POST"}
     assert remote.options(url("/api/v1/answers"), headers=headers).status_code == 404
     assert local.options(url("/api/v1/answers"), headers={"Origin": f"http://127.0.0.1:{PORT}", "Access-Control-Request-Method": "POST"}).status_code == 204
+
+
+# ---------------------------------------------------------------- Fetch Metadata: another site may open a page, never pull a file out of it
+# A `<script src=".../<secret>/historial/indice.js">` on another site is not stopped by CORS (a script runs, it is not read) and the file
+# assigns globals: with the secret, any page could read every chat. The browser says who asks (`Sec-Fetch-Site`) and how (`Sec-Fetch-Mode`).
+class _Files:
+    def lookup(self, name):
+        from panoptic_board.application.ports import Asset
+        if name in ("historial/indice.js", "vendor/mermaid.min.js"):
+            return Asset(b"window.__X={};", "application/javascript; charset=utf-8")
+        return None
+
+
+def fetched(site, mode, dest):
+    return {"Sec-Fetch-Site": site, "Sec-Fetch-Mode": mode, "Sec-Fetch-Dest": dest}
+
+
+@pytest.fixture
+def files(stack):
+    return make_client(stack, assets=_Files())
+
+
+@pytest.mark.parametrize("site", ["cross-site", "same-site"])
+@pytest.mark.parametrize("mode, dest", [("no-cors", "script"), ("cors", "empty"), ("no-cors", "image"), ("no-cors", "style"), ("no-cors", "empty")])
+@pytest.mark.parametrize("path", ["/historial/indice.js", "/api/v1/health", "/api/v1/chats/index", "/api/v1/board"])
+def test_another_site_cannot_pull_a_file_or_an_answer_out_of_the_server(files, site, mode, dest, path):
+    assert files.get(url(path), headers=fetched(site, mode, dest)).status_code == 403
+
+
+@pytest.mark.parametrize("site", ["cross-site", "same-site"])
+def test_another_site_cannot_post_even_as_a_navigation(stack, local, site):
+    assert post(local, headers=fetched(site, "navigate", "document")).status_code == 403
+    assert stack["tray"].rows == {}
+
+
+@pytest.mark.parametrize("site", ["cross-site", "same-site"])
+@pytest.mark.parametrize("dest", ["document", "iframe"])
+def test_another_site_may_still_open_a_page_like_the_editor_that_frames_it(files, site, dest):
+    """VS Code's Simple Browser frames the page from a webview: that is a cross-site navigation, and it must keep working."""
+    assert files.get(url("/historial/indice.js"), headers=fetched(site, "navigate", dest)).status_code == 200
+    assert files.head(url("/api/v1/health"), headers=fetched(site, "navigate", dest)).status_code == 200
+
+
+@pytest.mark.parametrize("site, mode, dest", [("same-origin", "cors", "empty"), ("same-origin", "no-cors", "script"), ("none", "navigate", "document")])
+def test_the_page_itself_and_a_typed_address_are_answered(files, site, mode, dest):
+    assert files.get(url("/historial/indice.js"), headers=fetched(site, mode, dest)).status_code == 200
+
+
+def test_a_client_that_sends_no_fetch_metadata_is_answered_as_before(files):
+    """curl, the hooks and old browsers send none of these headers."""
+    assert files.get(url("/historial/indice.js")).status_code == 200
+
+
+@pytest.mark.parametrize("site", ["cross-site", "same-site"])
+def test_the_renderers_are_exempt_because_a_sandboxed_preview_loads_them_from_an_opaque_origin(files, site):
+    assert files.get(url("/vendor/mermaid.min.js"), headers=fetched(site, "no-cors", "script")).status_code == 200
+
+
+def test_the_exemption_is_the_vendor_folder_and_nothing_that_merely_starts_like_it(files):
+    for path in ("/vendorx/mermaid.min.js", "/vendor", "/api/v1/vendor/x", "/vendor/../historial/indice.js"):
+        assert files.get(url(path), headers=fetched("cross-site", "no-cors", "script")).status_code != 200, path
+
+
+def test_the_remote_listener_refuses_another_site_too(stack):
+    remote = make_client(stack, remote=True, peer="100.64.0.77", assets=_Files())
+    assert remote.get(url("/historial/indice.js"), headers=fetched("cross-site", "no-cors", "script")).status_code == 403
+    assert remote.get(url("/historial/indice.js"), headers=fetched("same-origin", "no-cors", "script")).status_code == 200
+
+
+# ---------------------------------------------------------------- a post: no Origin, or exactly the page the server serves
+@pytest.mark.parametrize("origin", ["null", "file://", "http://localhost:3000", f"http://127.0.0.1:{PORT + 1}", "http://127.0.0.1", f"http://localhost:{PORT}"])
+def test_a_post_from_any_origin_but_the_served_one_never_reaches_the_tray(stack, local, origin):
+    assert post(local, headers={"Origin": origin}).status_code == 403
+    assert stack["tray"].rows == {}
+
+
+@pytest.mark.parametrize("name", ["127.0.0.1", "localhost"])
+def test_a_post_from_the_page_the_server_serves_is_taken(stack, name):
+    client = make_client(stack, host=f"{name}:{PORT}")
+    assert post(client, headers={"Origin": f"http://{name}:{PORT}"}).status_code == 200
+    assert "abcdefgh12" in stack["tray"].rows
+
+
+def test_a_post_without_an_origin_is_taken_like_before(stack, local):
+    assert post(local).status_code == 200
