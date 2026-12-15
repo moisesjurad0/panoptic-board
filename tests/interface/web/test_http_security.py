@@ -422,3 +422,114 @@ def test_a_post_from_the_page_the_server_serves_is_taken(stack, name):
 
 def test_a_post_without_an_origin_is_taken_like_before(stack, local):
     assert post(local).status_code == 200
+
+
+# ---------------------------------------------------------------- verifier probes of the Gate (Fetch Metadata and POST Origin), pinned as they behave today
+# These ask the Gate itself (no router behind it), so the verdict is the Gate's alone. They pin behaviour; none was written red first.
+def _gate_status(method, path, headers):
+    import asyncio
+
+    async def app(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    gate = security.Gate(app, secret=SECRET, listener=security.Listener(bind="127.0.0.1", port=PORT))
+    sent = []
+
+    async def send(message):
+        if message["type"] == "http.response.start":
+            sent.append(message["status"])
+
+    async def receive():
+        return {"type": "http.request", "body": b"{}", "more_body": False}
+
+    scope = {"type": "http", "method": method, "path": path, "headers": [(k.lower().encode(), v.encode("latin-1")) for k, v in headers],
+             "client": ("127.0.0.1", 5)}
+    asyncio.run(gate(scope, receive, send))
+    return sent[0]
+
+
+_HOST = ("Host", f"127.0.0.1:{PORT}")
+_JSON = ("Content-Type", "application/json")
+_ROOT = f"/{SECRET}"
+_FM_CROSS = [("Sec-Fetch-Site", "cross-site"), ("Sec-Fetch-Mode", "no-cors")]
+
+
+@pytest.mark.parametrize("method, path, headers, expected", [
+    ("GET", "/historial/x.js", [_HOST, ("Sec-Fetch-Site", "cross-site")], 403),                                   # mode missing
+    ("GET", "/historial/x.js", [_HOST, ("Sec-Fetch-Site", "CROSS-SITE"), ("Sec-Fetch-Mode", "no-cors")], 403),    # value case does not matter
+    ("GET", "/", [_HOST, ("Sec-Fetch-Site", "cross-site"), ("Sec-Fetch-Mode", "NAVIGATE")], 200),
+    ("OPTIONS", "/", [_HOST, ("Sec-Fetch-Site", "cross-site"), ("Sec-Fetch-Mode", "navigate")], 403),            # only GET/HEAD navigate
+    ("GET", "/", [_HOST, ("Sec-Fetch-Site", "cross-site"), ("Sec-Fetch-Mode", "navigate"), ("Sec-Fetch-Mode", "no-cors")], 403),
+    ("GET", "/", [_HOST, ("Sec-Fetch-Site", "same-origin"), ("Sec-Fetch-Site", "cross-site")], 403),             # a repeated header is not trusted
+    ("GET", "/historial/x.js", [_HOST, ("Sec-Fetch-Site", "none")], 200),
+    ("GET", "/historial/x.js", [_HOST, ("Sec-Fetch-Site", "")], 200),
+    ("GET", "/vendor/mermaid.min.js", [_HOST, *_FM_CROSS], 200),
+    ("GET", "/vendor/../historial/x.js", [_HOST, *_FM_CROSS], 403),
+    ("GET", "/vendor/..\\historial/x.js", [_HOST, *_FM_CROSS], 403),
+    ("GET", "/vendor", [_HOST, *_FM_CROSS], 403),
+    ("GET", "/vendorx/a", [_HOST, *_FM_CROSS], 403),
+    ("GET", "/Vendor/a", [_HOST, *_FM_CROSS], 403),                                                               # the exemption is case sensitive
+])
+def test_the_gate_fetch_metadata_verdicts(method, path, headers, expected):
+    assert _gate_status(method, _ROOT + path, headers) == expected
+
+
+@pytest.mark.parametrize("headers, expected", [
+    ([_HOST, _JSON, ("Origin", f"http://127.0.0.1:{PORT}")], 200),
+    ([_HOST, _JSON, ("Origin", f"http://localhost:{PORT}")], 403),                                                # the other loopback name
+    ([("Host", f"localhost:{PORT}"), _JSON, ("Origin", f"http://localhost:{PORT}")], 200),
+    ([("Host", f"LOCALHOST:{PORT}"), _JSON, ("Origin", f"http://localhost:{PORT}")], 200),
+    ([_HOST, _JSON, ("Origin", f"http://127.0.0.1:{PORT}/")], 403),                                               # exact match, no trailing slash
+    ([_HOST, _JSON, ("Origin", f"HTTP://127.0.0.1:{PORT}")], 403),
+    ([_HOST, _JSON, ("Origin", "http://127.0.0.1")], 403),
+    ([_HOST, _JSON, ("Origin", "null")], 403),
+    ([_HOST, _JSON, ("Origin", "file://")], 403),
+    ([_HOST, _JSON, ("Origin", f"http://127.0.0.1:{PORT + 1}")], 403),
+    ([_HOST, _JSON, ("Origin", f"http://127.0.0.1:{PORT}"), ("Origin", f"http://127.0.0.1:{PORT}")], 403),       # two Origin headers
+    ([_HOST, _JSON, ("Origin", "")], 403),
+    ([("Host", f"[::1]:{PORT}"), _JSON, ("Origin", f"http://[::1]:{PORT}")], 403),                                # the listener is not on ::1
+    ([_HOST, _JSON, ("Origin", f"http://127.0.0.1:{PORT}"), ("Sec-Fetch-Site", "same-origin"), ("Sec-Fetch-Mode", "cors")], 200),
+])
+def test_the_gate_post_origin_verdicts(headers, expected):
+    assert _gate_status("POST", _ROOT + "/api/v1/answers", headers) == expected
+
+
+def test_the_gate_origin_checks_do_not_depend_on_the_verb_or_the_secret():
+    assert _gate_status("POST", "/wrong/api", [_HOST, _JSON, ("Origin", "http://evil.example")]) == 403
+    assert _gate_status("GET", _ROOT + "/api/v1/health", [_HOST, ("Origin", "http://evil.example")]) == 403
+    assert _gate_status("GET", _ROOT + "/api/v1/health", [_HOST, ("Origin", "file://")]) == 200
+    assert _gate_status("GET", "/nope/api/v1/health", [_HOST, ("Sec-Fetch-Site", "cross-site"), ("Sec-Fetch-Mode", "navigate")]) == 404
+
+
+# ---------------------------------------------------------------- verifier probes, end to end: every kind of file behind a cross-site script tag
+class _Served:
+    """What a real asset source answers for these names; everything else does not exist."""
+    def lookup(self, name):
+        from panoptic_board.application.ports import Asset
+        if name in ("vendor/mermaid.min.js", "vendor/marked.min.js"):
+            return Asset(b"window.__V={};", "application/javascript; charset=utf-8")
+        if name in ("historial/2026-12-15.js", "telemetria/telemetria.js", "servidor-local.js", "vista/a.md.html", "doc/x.html"):
+            return Asset(b"window.__X={};", "application/javascript; charset=utf-8")
+        return None
+
+
+_CROSS_SCRIPT = {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "script"}
+
+
+@pytest.mark.parametrize("path, status", [
+    ("/vendor/mermaid.min.js", 200), ("/vendor/marked.min.js", 200),
+    ("/vendor//historial/2026-12-15.js", 404), ("/vendor/%2e%2e/historial/2026-12-15.js", 403),
+    ("/vendor/mermaid.min.js/../../historial/2026-12-15.js", 403),
+    ("/historial/2026-12-15.js", 403), ("/telemetria/telemetria.js", 403), ("/servidor-local.js", 403), ("/vista/a.md.html", 403),
+    ("/doc/x.html", 403), ("/api/v1/health", 403)])
+def test_a_cross_site_script_tag_gets_the_renderers_and_nothing_else(stack, path, status):
+    assert make_client(stack, assets=_Served()).get(url(path), headers=_CROSS_SCRIPT).status_code == status
+
+
+def test_the_renderers_by_head_and_same_origin_and_never_by_post(stack):
+    client = make_client(stack, assets=_Served())
+    assert client.head(url("/vendor/mermaid.min.js"), headers=_CROSS_SCRIPT).status_code == 200
+    assert client.get(url("/vendor/mermaid.min.js"), headers={"Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "no-cors"}).status_code == 200
+    posted = client.post(url("/vendor/mermaid.min.js"), json={}, headers={**_CROSS_SCRIPT, "Sec-Fetch-Mode": "cors"})
+    assert posted.status_code in (404, 405)
