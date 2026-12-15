@@ -140,6 +140,15 @@ class UsageLog(Protocol):
     def summary(self, days: int, now: str) -> dict: ...
 
 
+class EditorOpener(Protocol):
+    """Opens one document the board links in the user's editor, on this machine. The server hands over only a path that passed its own
+    shape check (no `..`, no UNC, no scheme, no control character) and the board model it is serving; the profile decides whether that
+    board links exactly this path and whether it is a file, and starts the editor. A process start: never with a shell."""
+
+    def open(self, path: str, data: bytes) -> bool:
+        """True when the editor was asked to open it; False when the board does not link it or it is not a file."""
+
+
 class PageShell(Protocol):
     """The board's own page, filled with the model the server holds (the same model `/api/v1/board` answers)."""
 

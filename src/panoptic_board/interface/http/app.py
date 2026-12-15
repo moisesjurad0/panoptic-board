@@ -7,6 +7,7 @@ before anything is asked of the queries, so a bad one is a 404 that goes nowhere
 from __future__ import annotations
 
 import json
+import logging
 import re
 import threading
 import time
@@ -20,7 +21,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from ...application.events import EventBus, TooManyClients
-from ...application.ports import AnswerTray, AssetSource, PageShell, UsageLog
+from ...application.ports import AnswerTray, AssetSource, EditorOpener, PageShell, UsageLog
 from ...application.queries.board import BoardService, BoardUnavailable
 from ...application.queries.chats import ChatQueries, InvalidQuery
 from . import shell
@@ -92,6 +93,24 @@ def _safe_asset_name(name: str) -> bool:
     return len(parts) <= _MAX_ASSET_PARTS and all(p and not p.startswith(".") for p in parts)
 
 
+_MAX_OPEN_PATH = 1024
+_DRIVE = re.compile(r"[A-Za-z]:/")
+
+
+def _openable_shape(path) -> bool:
+    """A document path as the board writes it: an absolute drive path (a letter, a colon, a slash) or a relative one, `/` or `\\` separated, with no `.`/`..`/empty
+    part, no UNC or rooted start, no scheme or drive-relative `C:x`, no control character. Whether the board links it is the profile's call."""
+    if not isinstance(path, str) or not path or len(path) > _MAX_OPEN_PATH or any(ord(c) < 32 or ord(c) == 127 for c in path):
+        return False
+    norm = path.replace("\\", "/")
+    if norm.startswith("/"):
+        return False                                                   # UNC (`//host`) or rooted without a drive
+    body = norm[3:] if _DRIVE.match(norm) else norm
+    if ":" in body:
+        return False                                                   # a scheme (`file:`), a drive-relative `C:x`, an alternate stream
+    return all(p not in ("", ".", "..") for p in body.split("/"))
+
+
 def _not_found() -> Response:
     """The same empty 404 the gate gives a wrong secret: a route that does not exist says nothing about itself."""
     return Response(b"", status_code=404, media_type=_JSON)
@@ -100,7 +119,7 @@ def _not_found() -> Response:
 def create_app(*, secret: str, listener: Listener, queries: ChatQueries, board: BoardService | None = None,
                tray: AnswerTray | None = None, now: Callable[[], str] | None = None, bus: EventBus | None = None,
                page: PageShell | None = None, heartbeat: float = 15.0, framing: str = "vscode",
-               assets: AssetSource | None = None, usage: UsageLog | None = None) -> FastAPI:
+               assets: AssetSource | None = None, usage: UsageLog | None = None, opener: EditorOpener | None = None) -> FastAPI:
     page_headers = shell.page_headers(framing)           # an unknown framing stops the start, not the first request
     stamp = now or (lambda: datetime.now().strftime("%Y-%m-%d %H:%M"))
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False, title="panoptic-board")
@@ -290,6 +309,34 @@ def create_app(*, secret: str, listener: Listener, queries: ChatQueries, board: 
 
         app.add_api_route("/telemetria", take_usage, methods=["POST"])
         app.add_api_route("/telemetria", usage_summary, methods=_READ)
+
+    # ---- «open in the editor»: the editor's own browser aborts every editor link, so the server starts the editor (a local post only:
+    # the gate refuses it from the tailnet, from another origin and from another site; the profile opens only what the board links)
+    if opener is not None:
+        log = logging.getLogger("uvicorn.error")
+
+        async def open_in_editor(request: Request):
+            try:
+                body = json.loads(await request.body())
+            except ValueError:
+                return fail(400, "the request is not valid")
+            path = body.get("path") if isinstance(body, dict) else None
+            if not _openable_shape(path) or board is None:
+                return fail(403, "not a document of this board")
+            try:
+                snapshot = board.get()
+            except BoardUnavailable:
+                return fail(503, "the board is not available yet")
+            if not await anyio.to_thread.run_sync(opener.open, path, snapshot.data):
+                return fail(403, "not a document of this board")
+            log.info("abrir: %s", path)
+            return {"abierto": True}
+
+        def open_needs_post():
+            return JSONResponse({"error": "use POST"}, status_code=405, headers={"Allow": "POST"})
+
+        app.add_api_route("/api/v1/abrir", open_in_editor, methods=["POST"])
+        app.add_api_route("/api/v1/abrir", open_needs_post, methods=_READ)
 
     # ---- the files the page asks for beside itself: the last route, so every named one above wins
     if assets is not None:

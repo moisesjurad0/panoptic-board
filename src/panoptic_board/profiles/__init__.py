@@ -13,7 +13,7 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
-from ..application.ports import AnswerTray, AssetSource, BoardSource, CardSource, MessagePresenter, MessageSource, PageShell, PendingSource, UsageLog, VisibilityPolicy
+from ..application.ports import AnswerTray, AssetSource, BoardSource, CardSource, EditorOpener, MessagePresenter, MessageSource, PageShell, PendingSource, UsageLog, VisibilityPolicy
 
 GROUP = "panoptic_board.profiles"
 
@@ -36,6 +36,7 @@ class Profile:
     usage: UsageLog | None = None             # where the page's usage events go and its summary comes from
     presenter: MessagePresenter | None = None  # who a message is, its title and text on the history page (none: user or assistant)
     assets: AssetSource | None = None         # the files that page asks for beside itself (history days, previews, usage)
+    opener: EditorOpener | None = None        # opens a document the board links in the editor (none: the page cannot ask for it)
 
 
 def data_dir() -> Path:
