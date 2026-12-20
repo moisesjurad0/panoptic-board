@@ -71,9 +71,9 @@ def stack(tmp_path):
     return {"queries": queries, "board": board, "service": service, "tray": FakeTray(), "clock": clock, "tmp": tmp_path}
 
 
-def make_client(stack, *, remote=False, peer="127.0.0.1", host=None, names=(), peers=None, **extra):
+def make_client(stack, *, remote=False, read_only=False, peer="127.0.0.1", host=None, names=(), peers=None, **extra):
     bind = "100.64.0.9" if remote else "127.0.0.1"
-    listener = security.Listener(bind=bind, port=PORT, remote=remote, names=tuple(names),
+    listener = security.Listener(bind=bind, port=PORT, remote=remote, read_only=read_only, names=tuple(names),
                                  **({"peers": peers} if peers is not None else {}))
     app = create_app(secret=SECRET, listener=listener, queries=stack["queries"], board=stack["service"], tray=stack["tray"],
                      now=lambda: "2026-12-14 10:00", **extra)
@@ -88,7 +88,14 @@ def local(stack):
 
 @pytest.fixture
 def remote(stack):
+    """The tailnet listener as it starts by default: it reads and writes, behind the same gate as the local one."""
     return make_client(stack, remote=True, peer="100.64.0.77")
+
+
+@pytest.fixture
+def remote_ro(stack):
+    """The tailnet listener started with `--remote-readonly`."""
+    return make_client(stack, remote=True, read_only=True, peer="100.64.0.77")
 
 
 def url(path: str) -> str:

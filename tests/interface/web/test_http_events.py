@@ -286,8 +286,8 @@ def test_a_wrong_or_missing_secret_on_the_page_the_stream_and_the_server_file_is
 
 
 @pytest.mark.parametrize("verb", ["POST", "PUT", "DELETE", "PATCH"])
-def test_a_remote_peer_cannot_write_to_the_stream_and_cannot_even_preflight_the_tray(stack, verb):
-    client = make_client(stack, remote=True, peer="100.64.0.77", bus=EventBus(), page=FakePage())
+def test_a_read_only_remote_peer_cannot_write_to_the_stream_and_cannot_even_preflight_the_tray(stack, verb):
+    client = make_client(stack, remote=True, read_only=True, peer="100.64.0.77", bus=EventBus(), page=FakePage())
     assert client.request(verb, url("/api/v1/events"), json={}).status_code == 405
     preflight = client.options(url("/api/v1/answers"), headers={"Origin": "http://100.64.0.9:41234", "Access-Control-Request-Method": "POST"})
     assert preflight.status_code == 404 and preflight.content == b""

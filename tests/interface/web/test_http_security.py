@@ -185,7 +185,7 @@ def test_the_old_names_of_the_tray_answer_like_the_new_ones(stack, local):
     assert "abcdefgh12" in local.get(url("/envios")).json() and "abcdefgh12" in local.get(url("/api/v1/answers")).json()
 
 
-# ---------------------------------------------------------------- the remote (tailnet) listener: read only
+# ---------------------------------------------------------------- the remote (tailnet) listener: reads and writes; `--remote-readonly` only reads
 def test_only_a_tailnet_peer_is_answered(stack):
     for peer in ("192.168.1.5", "127.0.0.1", "10.0.0.2", "100.128.0.1", "100.63.255.255", "8.8.8.8", "::1", "not-an-ip"):
         client = make_client(stack, remote=True, peer=peer)
@@ -214,9 +214,9 @@ def test_the_remote_origin_must_be_that_same_host(remote):
 
 
 @pytest.mark.parametrize("verb", ["post", "put", "delete", "patch"])
-def test_the_remote_listener_never_writes(stack, remote, verb):
+def test_the_read_only_remote_listener_never_writes(stack, remote_ro, verb):
     kw = {"content": b'{"msg_id":"abcdefgh12","fila":"API-INDEX","texto":"hola"}', "headers": {"Content-Type": "application/json"}}
-    assert remote.request(verb.upper(), url("/api/v1/answers"), **kw).status_code == 405
+    assert remote_ro.request(verb.upper(), url("/api/v1/answers"), **kw).status_code == 405
     assert stack["tray"].rows == {}
 
 
@@ -296,10 +296,10 @@ def test_a_trailing_slash_is_a_plain_404_and_never_a_redirect_that_drops_the_sec
 
 
 @pytest.mark.parametrize("path", ["/api/v1/answers", "/envios", "/respuestas"])
-def test_the_remote_listener_does_not_show_the_tray(stack, remote, local, path):
+def test_the_read_only_remote_listener_does_not_show_the_tray(stack, remote_ro, local, path):
     stack["tray"].rows["abcdefgh12"] = {"row": "API-INDEX", "text": "secret words", "state": "queued", "received": "x"}
-    gone = remote.get(url(path))
-    nothing = remote.get("/api/v1/health")             # the gate's own 404: no secret, nothing to find
+    gone = remote_ro.get(url(path))
+    nothing = remote_ro.get("/api/v1/health")             # the gate's own 404: no secret, nothing to find
     assert (gone.status_code, gone.content) == (nothing.status_code, nothing.content) == (404, nothing.content)
     assert local.get(url("/envios")).status_code == 200            # the local listener still reads its own tray
 
@@ -332,10 +332,10 @@ def test_a_wrong_method_on_a_route_with_the_secret_is_still_a_405_that_names_the
     assert local.delete(url("/api/v1/health")).status_code == 405
 
 
-def test_the_preflight_of_the_tray_is_a_404_on_the_tailnet_and_a_204_here(remote, local):
-    """Documented behaviour: the remote listener hides the tray before it looks at the verb, so even OPTIONS is the gate's 404."""
+def test_the_preflight_of_the_tray_is_a_404_on_a_read_only_tailnet_and_a_204_here(remote_ro, local):
+    """Documented behaviour: the read-only remote listener hides the tray before it looks at the verb, so even OPTIONS is the gate's 404."""
     headers = {"Origin": f"http://100.64.0.9:{PORT}", "Access-Control-Request-Method": "POST"}
-    assert remote.options(url("/api/v1/answers"), headers=headers).status_code == 404
+    assert remote_ro.options(url("/api/v1/answers"), headers=headers).status_code == 404
     assert local.options(url("/api/v1/answers"), headers={"Origin": f"http://127.0.0.1:{PORT}", "Access-Control-Request-Method": "POST"}).status_code == 204
 
 

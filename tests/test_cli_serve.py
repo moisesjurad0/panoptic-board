@@ -74,6 +74,24 @@ def test_remote_adds_one_tailscale_listener_on_the_same_port(setup, monkeypatch,
     assert code == 0 and far.remote and far.bind == "100.64.0.9" and far.port == local.port and far.names == ("mac.tail1.ts.net",)
 
 
+def test_the_remote_listener_writes_unless_asked_to_be_read_only(setup, monkeypatch, capsys):
+    _, opts = setup
+    seen = {}
+    monkeypatch.setattr(serve, "run_servers", lambda build, listeners, **kw: seen.update(listeners=listeners))
+    monkeypatch.setattr("panoptic_board.interface.http.tailscale.magicdns_name", lambda *a, **k: None)
+    code, out, _ = run(capsys, "serve", *opts, "--remote", "100.64.0.9")
+    assert code == 0 and seen["listeners"][1].read_only is False and "read only" not in out
+    code, out, _ = run(capsys, "serve", *opts, "--remote", "100.64.0.9", "--remote-readonly")
+    assert code == 0 and seen["listeners"][1].read_only is True and "remote read only" in out
+
+
+def test_remote_readonly_without_remote_is_a_usage_error(setup, monkeypatch, capsys):
+    _, opts = setup
+    monkeypatch.setattr(serve, "run_servers", lambda *a, **k: pytest.fail("must not start"))
+    code, _, err = run(capsys, "serve", *opts, "--remote-readonly")
+    assert code == 2 and "--remote" in err
+
+
 def test_a_remote_address_that_is_not_tailscale_is_refused(setup, monkeypatch, capsys):
     _, opts = setup
     monkeypatch.setattr(serve, "run_servers", lambda *a, **k: pytest.fail("must not start"))

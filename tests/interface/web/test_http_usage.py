@@ -59,10 +59,10 @@ def test_the_profile_may_refuse_a_batch_and_that_is_a_400(stack):
     assert make_client(stack, usage=Strict()).post(url("/telemetria"), json={"eventos": []}).status_code == 400
 
 
-def test_usage_obeys_the_gate_and_the_tailnet_may_read_but_never_write(stack):
+def test_usage_obeys_the_gate_and_a_read_only_tailnet_may_read_but_never_write(stack):
     c = make_client(stack, usage=FakeUsage())
     assert c.get("/telemetria").status_code == 404                                          # no secret
-    remote = make_client(stack, remote=True, peer="100.64.0.77", usage=FakeUsage())
+    remote = make_client(stack, remote=True, read_only=True, peer="100.64.0.77", usage=FakeUsage())
     assert remote.get(url("/telemetria?dias=7")).status_code == 200
     assert remote.post(url("/telemetria"), json={"eventos": []}).status_code == 405
     assert c.get(url("/telemetria"), headers={"host": "evil.example"}).status_code == 403

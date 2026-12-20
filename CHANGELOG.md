@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+- The Tailscale listener (`serve --remote`) now reads and writes, so the board can be used from a phone: the answers tray is on it and a post is judged by the same gate as a local one (secret path, the listener's own `Host`, `Origin` absent or exactly that `Host`, JSON, size, Fetch Metadata). Starting the editor (`/api/v1/abrir`) stays local. `--remote-readonly` keeps the old behaviour (reads only, no tray).
+
 ### Added
 - `panoptic-board serve --profile NAME`: a FastAPI server under a secret path with the contract of the old server ported as tests (host, origin and secret checks, JSON-only posts of at most 16 KB, a read-only Tailscale listener) and `/api/v1/board` (ETag, gzip, single-flight, stale fallback), chats, health and answers. It keeps its own settings file.
 - `panoptic-board index`, `mcp` and `doctor`: a SQLite read model over a folder of `feed-N.md` conversation files (full-text search with FTS5, incremental and idempotent ingest, one writer at a time, atomic rebuild) and eight read-only MCP tools over it.

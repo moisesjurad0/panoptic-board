@@ -154,7 +154,10 @@ def _parser() -> argparse.ArgumentParser:
     _profile_options(sv, default=None)
     sv.add_argument("--settings", default=None, help="the file that keeps this server's port and secret (default: <data dir>/<profile>-server.json)")
     sv.add_argument("--remote", nargs="?", const="auto", default=None, metavar="auto|IP",
-                    help="also listen, read only, on this machine's Tailscale address (auto: TABLERO_REMOTO_IP, else `tailscale ip -4`)")
+                    help="also listen on this machine's Tailscale address, to read and answer from a phone "
+                         "(auto: TABLERO_REMOTO_IP, else `tailscale ip -4`)")
+    sv.add_argument("--remote-readonly", action="store_true",
+                    help="with --remote: the Tailscale listener only reads (no answers, no tray)")
     sv.add_argument("--ingest-every", type=float, default=10.0, metavar="SECONDS", help="read new messages into the index this often while no page listens; 0 turns it off")
     sv.add_argument("--refresh-every", type=float, default=10.0, metavar="SECONDS", help="follow the board this often while no page listens; 0 turns it off")
     sv.add_argument("--live-every", type=float, default=0.5, metavar="SECONDS", help="follow the board this often while a page listens to /api/v1/events (a look costs a few file stats)")
@@ -224,7 +227,7 @@ def _profile(args):
 
 
 def _run_serve(args) -> int:
-    """`serve --profile …`: the live server over the read model, on the secret path, loopback (and Tailscale read only)."""
+    """`serve --profile …`: the live server over the read model, on the secret path, loopback (and the Tailscale address with --remote)."""
     from . import composition
     from .application.live import Cadence
     from .infrastructure.sqlite import engine as eng
@@ -238,13 +241,16 @@ def _run_serve(args) -> int:
         if args.print_link:
             print(f"http://127.0.0.1:{settings.port}/{settings.secret}/")
             return 0
+        if args.remote_readonly and not args.remote:
+            raise ProfileError("--remote-readonly only applies with --remote")
         listeners = [security.Listener(bind="127.0.0.1", port=settings.port)]
         if args.remote:
             ip = tailscale.remote_ip(args.remote)
             if not ip:
                 raise ProfileError("--remote needs a Tailscale address (100.64.0.0/10): is Tailscale installed and connected?")
             name = tailscale.magicdns_name()
-            listeners.append(security.Listener(bind=ip, port=settings.port, remote=True, names=(name,) if name else ()))
+            listeners.append(security.Listener(bind=ip, port=settings.port, remote=True, read_only=args.remote_readonly,
+                                            names=(name,) if name else ()))
         from .infrastructure.logbook import Logbook, NoLog
         book = Logbook(args.log) if args.log else NoLog()
         if args.log:
@@ -261,8 +267,8 @@ def _run_serve(args) -> int:
         if parts.board is not None and args.refresh_every > 0:
             tasks.append(_refresh_task(parts.board, parts.bus, Cadence(args.live_every, args.refresh_every), book=book))
         print(f"panoptic-board: serving {profile.name} on http://127.0.0.1:{settings.port}/<secret>/ "
-              f"(settings: {settings_file}; --print-link shows the address)" + (" + remote read only" if args.remote else ""), flush=True)
-        book.event("info", "start", profile=profile.name, port=settings.port, remote=bool(args.remote), version=_version())
+              f"(settings: {settings_file}; --print-link shows the address)" + (" + remote" + (" read only" if args.remote_readonly else "") if args.remote else ""), flush=True)
+        book.event("info", "start", profile=profile.name, port=settings.port, remote=bool(args.remote), remote_readonly=bool(args.remote_readonly), version=_version())
         try:
             http.run_servers(lambda listener: composition.build_http_app(profile, secret=settings.secret, listener=listener, parts=parts,
                                                                            framing=args.framing),

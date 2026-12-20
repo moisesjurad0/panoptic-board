@@ -8,7 +8,11 @@ A post must be JSON and small. Nothing a request carries is ever used to build a
 from the path here, and what is left is matched against a fixed set of routes.
 
 Two listeners exist. The local one binds 127.0.0.1 and may read and write. The remote one binds one Tailscale address
-(100.64.0.0/10), answers only peers inside that range, and is read only: Tailscale's device authentication is its lock.
+(100.64.0.0/10) and answers only peers inside that range: Tailscale's device authentication is its first lock, and every other
+check above is the second. It reads and writes (the board is used from a phone) behind that very gate: a write needs the secret,
+the Host of that listener and no Origin or exactly that Host, so a page of another site cannot post. Two things stay on this
+machine: starting the editor (a process start here, pointless from a phone). `read_only` (`--remote-readonly`) closes the
+remote listener to every write and hides the answers tray from it, as the first version of it was.
 """
 from __future__ import annotations
 
@@ -23,7 +27,8 @@ LOOPBACK = "127.0.0.1"
 MAX_BODY = 16 * 1024
 BODY_LIMITS = {"/telemetria": 256 * 1024}                      # the usage batches of the page are bigger than an answer
 READ_VERBS = frozenset({"GET", "HEAD", "OPTIONS"})
-TRAY_PATHS = frozenset({"/api/v1/answers", "/respuestas", "/envios"})      # the tray is not the board: never over the tailnet
+TRAY_PATHS = frozenset({"/api/v1/answers", "/respuestas", "/envios"})      # the tray: hidden from a read-only tailnet listener
+LOCAL_ONLY_POSTS = frozenset({"/api/v1/abrir"})                   # starts a process on this machine: never over the tailnet
 _LOCAL_ORIGIN = re.compile(r"http://(?:127\.0\.0\.1|localhost)(?::[0-9]{1,5})?")
 
 
@@ -34,6 +39,7 @@ class Listener:
     port: int
     remote: bool = False
     names: tuple[str, ...] = ()                       # extra host names (MagicDNS) the remote listener answers to
+    read_only: bool = False                           # remote only: refuse every write and hide the tray (`--remote-readonly`)
     peers: ipaddress.IPv4Network = field(default=TAILSCALE_NET)   # tests widen it to loopback: they cannot own a Tailscale address
 
     def __post_init__(self):
@@ -42,6 +48,8 @@ class Listener:
         if not self.remote:
             if self.bind != LOOPBACK:
                 raise ValueError("the local listener binds 127.0.0.1 and nothing else")
+            if self.read_only:
+                raise ValueError("only the remote listener can be read only")
             return
         try:
             address = ipaddress.ip_address(self.bind)
@@ -165,9 +173,9 @@ class Gate:
             return 404
         if not _fetch_allowed(headers, scope["method"], rest):
             return 403
-        if self.listener.remote and scope["method"] not in READ_VERBS:
+        if self.listener.remote and scope["method"] not in READ_VERBS and (self.listener.read_only or rest in LOCAL_ONLY_POSTS):
             return 405
-        if self.listener.remote and rest in TRAY_PATHS:
+        if self.listener.remote and self.listener.read_only and rest in TRAY_PATHS:
             return 404
         return rest
 
