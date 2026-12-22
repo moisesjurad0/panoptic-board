@@ -192,7 +192,7 @@ def test_the_server_serves_the_page_with_the_data_it_has_and_the_live_script(sta
     assert version == "fp-1" and base == f"http://127.0.0.1:41234/{SECRET}"
     assert f"/{SECRET}/api/v1/events" in r.text and "new EventSource" in r.text and "fp-1" in r.text
     assert r.text.index("EventSource") < r.text.index("</body>")
-    assert client.get(f"/{SECRET}").status_code == 200                             # the bare secret is the same page
+    assert client.get(f"/{SECRET}").status_code == 200                             # the bare secret leads to the same page
     assert client.head(f"/{SECRET}/").status_code == 200 and client.head(f"/{SECRET}/").content == b""
 
 

@@ -130,6 +130,11 @@ class Gate:
         if isinstance(verdict, int):
             await out.reply(verdict, allow=",".join(sorted(READ_VERBS)) if verdict == 405 else None)
             return
+        if scope["path"] == f"/{self.secret}" and scope["method"] in ("GET", "HEAD"):
+            # without the last slash the page's relative files resolve one level up, outside the secret: it would show but never send
+            query = scope.get("query_string", b"")
+            await out.redirect(f"/{self.secret}/".encode("latin-1") + (b"?" + query if query else b""))
+            return
         scope = {**scope, "path": verdict, "raw_path": quote(verdict).encode("ascii")}
         method = scope["method"]
         if method == "OPTIONS":
@@ -240,6 +245,10 @@ class _Out:
         if allow:
             headers.append((b"allow", allow.encode()))
         await self({"type": "http.response.start", "status": status, "headers": headers})
+        await self({"type": "http.response.body", "body": b""})
+
+    async def redirect(self, location: bytes) -> None:
+        await self({"type": "http.response.start", "status": 307, "headers": [(b"location", location), (b"content-length", b"0")]})
         await self({"type": "http.response.body", "body": b""})
 
     async def preflight(self) -> None:

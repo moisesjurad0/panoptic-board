@@ -533,3 +533,19 @@ def test_the_renderers_by_head_and_same_origin_and_never_by_post(stack):
     assert client.get(url("/vendor/mermaid.min.js"), headers={"Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "no-cors"}).status_code == 200
     posted = client.post(url("/vendor/mermaid.min.js"), json={}, headers={**_CROSS_SCRIPT, "Sec-Fetch-Mode": "cors"})
     assert posted.status_code in (404, 405)
+
+
+# ---- the address without its last slash: every relative file of the page (where the server is, the vendored scripts) would be asked one
+# level up and refused, so the page would show and its «Send» would not work
+@pytest.mark.parametrize("remote", [False, True])
+@pytest.mark.parametrize("method", ["GET", "HEAD"])
+def test_the_bare_secret_is_sent_to_the_address_with_the_slash(stack, remote, method):
+    c = make_client(stack, remote=True, peer="100.64.0.77") if remote else make_client(stack)
+    r = c.request(method, f"/{SECRET}?x=1", follow_redirects=False)
+    assert r.status_code == 307 and r.headers["location"] == f"/{SECRET}/?x=1"
+    assert r.headers["cache-control"] == "no-store"
+
+
+def test_a_wrong_secret_is_never_redirected(stack):
+    r = make_client(stack).get("/not-the-secret", follow_redirects=False)
+    assert r.status_code == 404 and "location" not in r.headers
