@@ -8,7 +8,7 @@
 Qué te espera *a ti*, qué espera a otro y qué se está ejecutando mientras no miras.
 
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB.svg)](pyproject.toml)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](pyproject.toml)
 [![Cero dependencias](https://img.shields.io/badge/dependencias-0-brightgreen.svg)](pyproject.toml)
 [![Tests](https://github.com/moisesjurad0/panoptic-board/actions/workflows/test.yml/badge.svg)](https://github.com/moisesjurad0/panoptic-board/actions/workflows/test.yml)
 

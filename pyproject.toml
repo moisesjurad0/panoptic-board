@@ -10,7 +10,7 @@ readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Moisés Jurado" }]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 keywords = ["ai-agents", "dashboard", "human-in-the-loop", "kanban", "decisions"]
 classifiers = [
   "Programming Language :: Python :: 3",
@@ -25,7 +25,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=9", "playwright>=1.50", "httpx>=0.29", "import-linter>=2.17", "packaging>=24", "tomli>=2; python_version<'3.11'"]
+dev = ["pytest>=9", "playwright>=1.50", "httpx>=0.29", "import-linter>=2.17", "packaging>=24"]
 
 [project.scripts]
 panoptic-board = "panoptic_board.cli:main"

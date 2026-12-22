@@ -6,6 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased]
 
 ### Changed
+- Python 3.11 is the oldest supported version. The declared FastAPI floor already needed it, so `pip install` failed on 3.10.
 - The Tailscale listener (`serve --remote`) now reads and writes, so the board can be used from a phone: the answers tray is on it and a post is judged by the same gate as a local one (secret path, the listener's own `Host`, `Origin` absent or exactly that `Host`, JSON, size, Fetch Metadata). Starting the editor (`/api/v1/abrir`) stays local. `--remote-readonly` keeps the old behaviour (reads only, no tray).
 
 ### Added

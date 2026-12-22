@@ -1,15 +1,12 @@
 """The package metadata must be installable, and the runtime dependencies must resolve and import with uv."""
+import re
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
-
-try:
-    import tomllib
-except ModuleNotFoundError:  # Python 3.10
-    import tomli as tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME = ("fastapi", "uvicorn", "sqlalchemy", "mcp")
@@ -33,6 +30,36 @@ def test_metadata_lives_under_project():
     project = _project()
     assert project["keywords"] and project["classifiers"]
     assert set(project.get("optional-dependencies", {})) <= {"dev"}
+
+
+def _python_floor() -> str:
+    from packaging.specifiers import SpecifierSet
+
+    floors = [s.version for s in SpecifierSet(_project()["requires-python"]) if s.operator == ">="]
+    assert len(floors) == 1, "requires-python must declare one lower bound"
+    return floors[0]
+
+
+def test_every_runtime_dependency_supports_the_declared_python_floor():
+    """A dependency that needs a newer Python than we promise makes `pip install` fail on the version we advertise."""
+    from importlib.metadata import metadata
+
+    from packaging.specifiers import SpecifierSet
+
+    floor = _python_floor()
+    too_new = {name: metadata(name)["Requires-Python"] for name in RUNTIME
+               if not SpecifierSet(metadata(name)["Requires-Python"] or "").contains(f"{floor}.99")}
+    assert not too_new, f"requires-python says {floor}, but: {too_new}"
+
+
+def test_the_ci_and_the_readmes_announce_the_declared_python_floor():
+    floor = _python_floor()
+    workflow = (ROOT / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")
+    matrix = re.search(r"python: \[(.+)\]", workflow).group(1).replace('"', "").split(", ")
+    assert matrix[0] == floor
+    for readme in ("README.md", "README.es.md"):
+        text = (ROOT / readme).read_text(encoding="utf-8")
+        assert f"[![Python {floor}+](https://img.shields.io/badge/python-{floor}%2B-" in text, readme
 
 
 def test_the_four_runtime_dependencies_import():
