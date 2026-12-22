@@ -257,6 +257,16 @@ def test_the_remote_listener_serves_the_page_with_its_own_host(stack):
     assert page.calls[-1][1] == f"http://100.64.0.9:41234/{SECRET}"
 
 
+def _can_bind(address):
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        try:
+            probe.bind((address, 0))
+        except OSError:
+            return False
+    return True
+
+
+@pytest.mark.skipif(not _can_bind("127.0.0.2"), reason="macOS gives loopback only 127.0.0.1, so there is no second peer address")
 def test_thirty_streams_from_one_peer_do_not_lock_another_peer_out(server):
     port, bus, _ = server(bus=EventBus(max_clients=16, max_per_peer=4, loopback_per_peer=4))
     mine = []
