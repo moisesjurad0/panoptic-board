@@ -156,6 +156,7 @@ def test_concurrent_writers_lose_nothing_on_any_system(path):
 
 # ---- Windows refuses to replace a file somebody has open: the write waits for it instead of failing
 def _spin_readers(path, n=3):
+    import random
     import threading
     stop = threading.Event()
 
@@ -164,8 +165,11 @@ def _spin_readers(path, n=3):
             try:
                 with open(path, "rb") as fh:
                     fh.read()
+                    stop.wait(0.001)      # held long enough for a write without the retry to run into it
             except OSError:
                 pass
+            # and let go, unevenly: readers in step take turns, the file is never free and no backoff can win
+            stop.wait(random.uniform(0.001, 0.006))
 
     threads = [threading.Thread(target=spin, daemon=True) for _ in range(n)]
     for t in threads:
