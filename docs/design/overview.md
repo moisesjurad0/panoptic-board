@@ -5,14 +5,14 @@ Every claim below points to the file or test that shows it. Where the repository
 ## Goals
 
 - Show one person who runs many AI agents what waits for them, what waits for someone else and what is running (README).
-- Keep the state in one file that can be read, versioned and audited ([ADR 0001](adr/0001-json-file-as-source-of-truth.md)).
-- Make the loop honest: a question is not an order, "go" is not "done", nothing closes without evidence ([ADR 0003](adr/0003-go-is-not-done.md), [ADR 0004](adr/0004-closing-a-decision-needs-evidence.md)).
+- Keep the state in one file that can be read, versioned and audited ([ADR 0001](../adr/0001-json-file-as-source-of-truth.md)).
+- Make the loop honest: a question is not an order, "go" is not "done", nothing closes without evidence ([ADR 0003](../adr/0003-go-is-not-done.md), [ADR 0004](../adr/0004-closing-a-decision-needs-evidence.md)).
 
 ## Non-goals
 
 - Running or approving anything. The server only queues the human's answers; an agent decides what each line means (README, "Send without leaving the page").
 - Hooks for a specific agent runtime: the board stores what agents write through the CLI, and how they call it is left to the user (README, "Scope").
-- User accounts or multi-user permissions: access is a secret path on a local listener ([ADR 0008](adr/0008-guarded-local-server.md)).
+- User accounts or multi-user permissions: access is a secret path on a local listener ([ADR 0008](../adr/0008-guarded-local-server.md)).
 
 ## Requirements
 
@@ -43,7 +43,7 @@ flowchart LR
     FILES --> BUILD
 ```
 
-Source layout (`src/panoptic_board/`): `domain/` (pure rules), `application/` (board commands, queries, events, ports), `infrastructure/` (JSON file store, the lock, the tray file, the SQLite projection and ingest, a rotating logbook), `interface/` (`http/`, `mcp/`, settings), plus `cli.py`, `build.py`, `template.html` and `profiles/`. The layer contracts are in [ADR 0007](adr/0007-layered-architecture-enforced-by-import-linter.md). `model.py`, `store.py`, `tray.py` and `server.py` at the top level are aliases of the layered modules, kept until 0.4.
+Source layout (`src/panoptic_board/`): `domain/` (pure rules), `application/` (board commands, queries, events, ports), `infrastructure/` (JSON file store, the lock, the tray file, the SQLite projection and ingest, a rotating logbook), `interface/` (`http/`, `mcp/`, settings), plus `cli.py`, `build.py`, `template.html` and `profiles/`. The layer contracts are in [ADR 0007](../adr/0007-layered-architecture-enforced-by-import-linter.md). `model.py`, `store.py`, `tray.py` and `server.py` at the top level are aliases of the layered modules, kept until 0.4.
 
 ## Data model
 
@@ -65,7 +65,7 @@ The board "does not add up" when a `wip` card has no rows, when a card that is n
 
 - **CLI** (`panoptic-board`): `init`, `add`, `note`, `go`, `close`, `card`, `inbox`, `docs`, `outbox`, `progress`, `brief`, `agent`, `health`, `chat`, `tray`, `line`, `build`, `serve`, `index`, `mcp`, `doctor`. Global `--board PATH` and `--git`. A refused write exits with code `2`.
 - **Static page**: one HTML file from `build`.
-- **Local server** (`serve`): the page, plus a write to the answers tray; `serve --profile NAME` adds `/api/v1/board` (ETag, gzip, `304`), `/api/v1/events` (server-sent events), chats, health, answers, usage events and `/api/v1/abrir`, all under the secret path. Details in the README and [ADR 0008](adr/0008-guarded-local-server.md).
+- **Local server** (`serve`): the page, plus a write to the answers tray; `serve --profile NAME` adds `/api/v1/board` (ETag, gzip, `304`), `/api/v1/events` (server-sent events), chats, health, answers, usage events and `/api/v1/abrir`, all under the secret path. Details in [reference.md](../reference.md) and [ADR 0008](../adr/0008-guarded-local-server.md).
 - **MCP** (stdio, read-only): `search_messages`, `get_message`, `get_thread`, `get_day`, `list_pending`, `get_row`, `list_cards`, `chat_status`.
 - **Profiles**: a private setup can plug its own data in through the `panoptic_board.profiles` entry-point group. The shipped one is `generic`.
 

@@ -74,7 +74,7 @@ on Windows the ACL of your profile folder, not the file mode, protects the setti
 `board.json` is plain JSON: `title`, `version`, `stamp` and one list per section. The loop lives in
 `decisions`, `actions` and `cards`; around it, `inbox`, `outbox`, `docs`, `progress`, `briefs`,
 `agents`, `health`, `inventory` and `chats`. Every list is optional: a board from v0.1 opens as it is.
-See the bundled sample: [`src/panoptic_board/sample-board.json`](src/panoptic_board/sample-board.json).
+See the bundled sample: [`src/panoptic_board/sample-board.json`](../src/panoptic_board/sample-board.json).
 
 ## Scope
 

@@ -45,7 +45,7 @@ Agrega `board.json.lock`, `board.answers.jsonl` y `board.server.json` a tu `.git
 `decisions`, `actions` y `cards`; a su alrededor, `inbox`, `outbox`, `docs`, `progress`, `briefs`,
 `agents`, `health`, `inventory` y `chats`. Todas las listas son opcionales: un tablero de la v0.1 se
 abre tal cual. Mira el ejemplo incluido:
-[`src/panoptic_board/sample-board.json`](src/panoptic_board/sample-board.json).
+[`src/panoptic_board/sample-board.json`](../src/panoptic_board/sample-board.json).
 
 ## Alcance
 
