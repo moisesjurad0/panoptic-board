@@ -6,6 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased]
 
 ### Changed
+- Documentation follows the family standard: the design document moved to `docs/design/overview.md`, the page tour and the command reference moved out of the README to `docs/tour.md` and `docs/reference.md` (with Spanish versions), a new mark and social preview, and the author name is spelled Moises Jurado.
 - Documentation: a design overview, eight decision records (`docs/`), a README that no longer claims zero dependencies (the board core is standard-library only; the live server, read model and MCP tools need four packages) and a corrected development install (`pip install -e ".[dev]"`, which the architecture tests need).
 - Python 3.11 is the oldest supported version. The declared FastAPI floor already needed it, so `pip install` failed on 3.10.
 - The Tailscale listener (`serve --remote`) now reads and writes, so the board can be used from a phone: the answers tray is on it and a post is judged by the same gate as a local one (secret path, the listener's own `Host`, `Origin` absent or exactly that `Host`, JSON, size, Fetch Metadata). Starting the editor (`/api/v1/abrir`) stays local. `--remote-readonly` keeps the old behaviour (reads only, no tray).
