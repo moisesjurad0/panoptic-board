@@ -5,7 +5,7 @@
 
 ## Context
 
-Version 0.1.0 declared `dependencies = []` in `pyproject.toml`, and `CONTRIBUTING.md` still says "Zero runtime dependencies. The package uses the Python standard library only." On 2026-12-13 the layered-skeleton commit `deecf5e` declared four runtime dependencies: `fastapi`, `uvicorn`, `sqlalchemy` and `mcp`. The commit message does not give the reason. What the code shows is what uses them.
+Version 0.1.0 declared `dependencies = []` in `pyproject.toml`, and `CONTRIBUTING.md` said "Zero runtime dependencies. The package uses the Python standard library only." On 2026-12-13 the layered-skeleton commit `deecf5e` declared four runtime dependencies: `fastapi`, `uvicorn`, `sqlalchemy` and `mcp`. The commit message does not give the reason. What the code shows is what uses them.
 
 ## Decision
 
@@ -20,7 +20,7 @@ The code agrees: `sqlalchemy` is used only under `src/panoptic_board/infrastruct
 
 ## Consequences
 
-- The README badge "dependencies: 0" and the sentence in `CONTRIBUTING.md` are true of the board core, not of `pip install panoptic-board`, which installs the four packages and what they pull in (more than 30 packages in a clean environment, measured with `pip list`). The README no longer claims zero dependencies.
+- The former README badge "dependencies: 0" and that sentence in `CONTRIBUTING.md` were true of the board core, not of `pip install panoptic-board`, which installs the four packages and what they pull in (more than 30 packages in a clean environment, measured with `pip list`). Neither file claims zero dependencies any more.
 - The packages are not optional extras: `pyproject.toml` lists them under `dependencies`, so even a user who only wants the static page installs them.
 - `tests/test_packaging.py` and a CI step check that the declared dependency floors resolve and import.
 
