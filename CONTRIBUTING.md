@@ -11,9 +11,9 @@ Thanks for helping. The most valuable contribution is a **real use**: a lesson f
 
 ## Ground rules
 
-1. **Zero runtime dependencies.** The package uses the Python standard library only.
+1. **The board core stays on the standard library.** The model, the write path, `build` and the CLI writes import nothing outside it. Packages are for the live server, the SQLite read model and the MCP tools, and only there (see [ADR 0006](docs/adr/0006-standard-library-core-dependencies-for-live-features.md)).
 2. **One page, no network.** The generated HTML must not load anything from the internet.
-3. **One write path.** Every change to the board file goes through `store.mutate`, so the "nothing else moved" check keeps working.
+3. **One write path.** Every change to the board file goes through `store.mutate`, so the "nothing else moved" check keeps working ([ADR 0002](docs/adr/0002-one-write-path.md)).
 4. **Sanitize examples.** No company names, internal hostnames, emails, ids, tokens or names of colleagues in issues, tests or sample data.
 5. English is the primary language of the code and docs.
 
@@ -21,7 +21,7 @@ Thanks for helping. The most valuable contribution is a **real use**: a lesson f
 
 ```bash
 python3 -m venv .venv
-.venv/bin/pip install -e . pytest
+.venv/bin/pip install -e ".[dev]"
 .venv/bin/python -m pytest -q
 ```
 
