@@ -9,7 +9,6 @@ Qué te espera *a ti*, qué espera a otro y qué se está ejecutando mientras no
 
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](pyproject.toml)
-[![Cero dependencias](https://img.shields.io/badge/dependencias-0-brightgreen.svg)](pyproject.toml)
 [![Tests](https://github.com/moisesjurad0/panoptic-board/actions/workflows/test.yml/badge.svg)](https://github.com/moisesjurad0/panoptic-board/actions/workflows/test.yml)
 
 [English](README.md) | Español
@@ -58,14 +57,50 @@ Tres reglas lo hacen funcionar:
 
 ## Inicio rápido (1 minuto)
 
+Requiere Python 3.11 o superior.
+
 ```bash
-pipx install git+https://github.com/moisesjurad0/panoptic-board   # o: pip install .
+pip install git+https://github.com/moisesjurad0/panoptic-board   # o: pipx install git+https://github.com/moisesjurad0/panoptic-board
 panoptic-board init --sample      # un equipo ficticio, para ver todos los estados
 panoptic-board build              # escribe board.html junto a board.json
-open board.html                   # macOS; en Linux, xdg-open
+panoptic-board line               # 2 decisions open, 5 running, 3 actions for you, 4 unread
 ```
 
-Para empezar el tuyo: `panoptic-board init --title "Mi equipo"`.
+Abre `board.html` en un navegador (doble clic, o `open board.html` en macOS y `xdg-open board.html` en Linux). Para empezar el tuyo: `panoptic-board init --title "Mi equipo"`.
+
+## ¿Por qué no simplemente...?
+
+| En lugar de | Sirve para | Qué agrega panoptic-board |
+|---|---|---|
+| El propio chat | Conversar | Una pregunta deja de perderse hacia arriba: queda como una fila con dueño, recomendación y edad |
+| Un `TODO.md` o una nota | Una persona con pocos ítems | Una escritura comprobada (cambia una fila, sube la versión) y una regla: una decisión no se cierra sin evidencia |
+| Un gestor de issues o un tablero de proyecto | El trabajo que un equipo planifica y revisa | Una sola pregunta para *ti*, con la recomendación del agente, que respondes en el lugar y se devuelve al agente. Si tus agentes ya trabajan con issues y pull requests, esto no los reemplaza |
+
+## Preguntas frecuentes
+
+**¿Ejecuta mis agentes o aprueba algo por ellos?**
+No. La página y el servidor local solo registran lo que respondiste. La única escritura del servidor es una línea en la bandeja de respuestas; un agente la lee y decide qué significa.
+
+**¿Obliga a mis agentes a seguir las reglas?**
+Por sí solo, no. Las reglas (una decisión se cierra solo con evidencia, una escritura cambia una fila) las aplica el CLI. Un agente que edita `board.json` a mano se salta la comprobación «nada más se movió», aunque al cargar el archivo se rechaza un tablero inválido. Haz que tus agentes usen el CLI ([Cómo usarlo con agentes](#cómo-usarlo-con-agentes)).
+
+**¿De verdad es cero dependencias?**
+El tablero en sí sí: `init`, `add`, `go`, `close`, `build`, `line` y el `serve` simple funcionaron solo con la biblioteca estándar en una prueba en limpio. Pero `pip install` también instala `fastapi`, `uvicorn`, `sqlalchemy` y `mcp`, que necesitan el servidor en vivo, el modelo de lectura SQLite y las herramientas MCP ([ADR 0006](docs/adr/0006-standard-library-core-dependencies-for-live-features.md), en inglés).
+
+**¿Envía mis datos a algún lado?**
+La página generada no carga nada de la red y guarda sus contadores de uso en tu navegador. El servidor escucha en `127.0.0.1`; `--remote` agrega un único listener en tu dirección de Tailscale.
+
+**¿Es multiusuario?**
+No. No hay cuentas: el acceso es una ruta secreta en un listener local. Está hecho para una persona que dirige muchos agentes.
+
+**¿Cuándo no usarlo?**
+Si corres un solo agente y unas pocas tareas, basta un archivo común. Tampoco ofrece nada para agentes que no controlas, ni hooks para un entorno de agentes concreto.
+
+## Documentación
+
+- [docs/design.md](docs/design.md): objetivos, requisitos, arquitectura, modelo de datos, modos de falla, pruebas (en inglés)
+- [docs/adr/](docs/adr/): por qué está construido así (0001 a 0008, en inglés)
+- [CONTRIBUTING](CONTRIBUTING.md) · [SECURITY](SECURITY.md) · [CHANGELOG](CHANGELOG.md)
 
 ## Un recorrido por la página
 
@@ -205,7 +240,7 @@ para verlo con números sintéticos.
 | `health set ID --severity high --title "…" [--command "…"] [--known]` · `health clear ID` | Un hallazgo de uno de tus chequeos |
 | `chat add --who you --text "…"` · `chat star C-3` | Guarda lo que se dijo |
 | `tray list` · `tray deliver --all` | Las respuestas que envió la página |
-| `line` | Imprime la línea del tablero: `1 decisions open, 2 running, 2 actions for you, 2 unread` |
+| `line` | Imprime la línea del tablero: `2 decisions open, 5 running, 3 actions for you, 4 unread` (el ejemplo incluido) |
 | `build [--out site/index.html]` | Genera la página |
 | `serve [--port N]` | Sirve la página en 127.0.0.1 para que funcionen sus botones «Enviar» |
 
@@ -220,6 +255,10 @@ el comando sale con código `2` y un mensaje que explica por qué. Haz que tus a
 lugar de editar el JSON, y el tablero seguirá siendo confiable.
 
 Agrega `board.json.lock`, `board.answers.jsonl` y `board.server.json` a tu `.gitignore`.
+
+### Modelo de lectura y servidor en vivo
+
+`index` proyecta una carpeta de archivos `feed-N.md` (conversaciones) a un archivo SQLite que vive **fuera** de tu repositorio y siempre se puede reconstruir con `index --rebuild`. `mcp` sirve ocho herramientas de solo lectura sobre él (`search_messages`, `get_message`, `get_thread`, `get_day`, `list_pending`, `get_row`, `list_cards`, `chat_status`). `serve --profile NOMBRE` sirve la página y una API bajo una ruta secreta, con un listener opcional en Tailscale (`--remote`). El detalle de cada opción está en la [versión en inglés](README.md#the-read-model-and-the-mcp-tools) y las decisiones de seguridad en [ADR 0008](docs/adr/0008-guarded-local-server.md).
 
 ## Cómo usarlo con agentes
 

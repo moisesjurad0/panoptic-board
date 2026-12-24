@@ -9,7 +9,6 @@ What is waiting for *you*, what is waiting for someone else, and what is running
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](pyproject.toml)
-[![Zero dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](pyproject.toml)
 [![Tests](https://github.com/moisesjurad0/panoptic-board/actions/workflows/test.yml/badge.svg)](https://github.com/moisesjurad0/panoptic-board/actions/workflows/test.yml)
 
 English | [Español](README.es.md)
@@ -57,14 +56,50 @@ Three rules make it work:
 
 ## Quick start (1 minute)
 
+Needs Python 3.11 or newer.
+
 ```bash
-pipx install git+https://github.com/moisesjurad0/panoptic-board   # or: pip install .
+pip install git+https://github.com/moisesjurad0/panoptic-board   # or: pipx install git+https://github.com/moisesjurad0/panoptic-board
 panoptic-board init --sample      # a fictitious team, so you can see every state
 panoptic-board build              # writes board.html next to board.json
-open board.html                   # macOS; use xdg-open on Linux
+panoptic-board line               # 2 decisions open, 5 running, 3 actions for you, 4 unread
 ```
 
-Start your own with `panoptic-board init --title "My team"`.
+Open `board.html` in a browser (double-click it, or `open board.html` on macOS and `xdg-open board.html` on Linux). Start your own board with `panoptic-board init --title "My team"`.
+
+## Why not just...
+
+| Instead of | It is good for | What panoptic-board adds |
+|---|---|---|
+| The chat itself | Talking | A question stops scrolling away: it stays a row with an owner, a recommendation and an age |
+| A `TODO.md` or a note | One person with a few items | A write that is checked (one row changed, version bumped) and a rule that a decision cannot close without evidence |
+| An issue tracker or project board | Work a team plans and reviews | A single question to *you*, with the agent's recommendation, answered in place and handed back to the agent. If your agents already work through issues and pull requests, this does not replace them |
+
+## FAQ
+
+**Does it run my agents, or approve anything for them?**
+No. The page and the local server only record what you answered. The server's one write is a line in the answers tray; an agent reads it and decides what it means.
+
+**Does it force my agents to follow the rules?**
+Not by itself. The rules (a decision closes only with evidence, one row changes per write) are enforced by the CLI. An agent that edits `board.json` directly skips the "nothing else moved" check, though loading the file still rejects an invalid board. Point your agents at the CLI ([Using it with agents](#using-it-with-agents)).
+
+**Is it really zero dependencies?**
+The board itself is: `init`, `add`, `go`, `close`, `build`, `line` and the plain `serve` ran on the standard library alone in a clean test. But `pip install` also installs `fastapi`, `uvicorn`, `sqlalchemy` and `mcp`, which the live server, the SQLite read model and the MCP tools need ([ADR 0006](docs/adr/0006-standard-library-core-dependencies-for-live-features.md)).
+
+**Does it send my data anywhere?**
+The generated page loads nothing from the network and keeps its usage counters in your browser. The server listens on `127.0.0.1`; `--remote` adds one listener on your Tailscale address only.
+
+**Is it multi-user?**
+No. There are no accounts: access is a secret path on a local listener. It is made for one person who runs many agents.
+
+**When should I not use it?**
+If you run one agent and a handful of tasks, a plain file is enough. It also has nothing for agents you do not control, and no hooks for a specific agent runtime.
+
+## Documentation
+
+- [docs/design.md](docs/design.md): goals, requirements, architecture, data model, failure modes, tests
+- [docs/adr/](docs/adr/): why it is built this way (0001 to 0008)
+- [CONTRIBUTING](CONTRIBUTING.md) · [SECURITY](SECURITY.md) · [CHANGELOG](CHANGELOG.md)
 
 ## A tour of the page
 
@@ -197,7 +232,7 @@ synthetic numbers.
 | `health set ID --severity high --title "…" [--command "…"] [--known]` · `health clear ID` | A finding of one of your checkers |
 | `chat add --who you --text "…"` · `chat star C-3` | Keep what was said |
 | `tray list` · `tray deliver --all` | The answers the page sent |
-| `line` | Print the board line: `1 decisions open, 2 running, 2 actions for you, 2 unread` |
+| `line` | Print the board line: `2 decisions open, 5 running, 3 actions for you, 4 unread` (the bundled sample) |
 | `build [--out site/index.html]` | Render the page |
 | `serve [--port N]` | Serve the page on 127.0.0.1 so its «Send» buttons work |
 | `serve --profile NAME [--repo DIR] [--settings FILE] [--remote [auto\|IP] [--remote-readonly]] [--print-link]` | The live server over the read model (`/api/v1`), with its own port and secret; see below |
