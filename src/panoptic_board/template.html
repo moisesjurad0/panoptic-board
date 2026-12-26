@@ -68,8 +68,6 @@ html[data-boot] .tabs{visibility:hidden}
 .tabs details.more{position:relative}
 .morepop{position:absolute;top:calc(100% + 8px);left:0;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:6px;display:flex;flex-direction:column;gap:2px;min-width:170px;z-index:30}
 .morepop button[aria-selected=true]{background:var(--accent-bg)}
-.bd{display:inline-flex;gap:3px;align-items:center;border-radius:999px;padding:0 7px;font-size:11.5px;font-weight:700;background:var(--line);color:var(--ink)}
-.bd.hot{background:var(--hot-bg);color:var(--hot)} .bd.acc{background:var(--accent-bg);color:var(--accent)} .bd.teal{background:var(--teal-bg);color:var(--teal)} .bd.rose{background:var(--rose-bg);color:var(--rose)}
 .tools{display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--muted);justify-self:end}
 .tools input[type=search]{width:150px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:6px 10px}
 .sortrow{display:flex;justify-content:flex-end;font-size:12.5px;color:var(--muted);margin:10px 0 -2px}
@@ -77,9 +75,6 @@ html[data-boot] .tabs{visibility:hidden}
 .lang{display:inline-flex;background:var(--chip);border-radius:999px;padding:2px;gap:2px}
 .lang button{border:0;background:none;border-radius:999px;padding:3px 8px;font:700 11.5px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted)}
 .lang button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
-.usebtn{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:5px 10px;font-weight:600;display:inline-flex;gap:6px;align-items:center}
-.usebtn i{width:8px;height:8px;border-radius:50%;background:var(--ok)}
-.usebtn[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
 .hmeta{grid-column:1/-1;display:flex;justify-content:flex-end;gap:10px;font-size:11.5px;color:var(--muted);min-height:16px}
 .hmeta .gen{color:var(--ok);font-weight:700}
 .hmeta .live{color:var(--teal);font-weight:700}
@@ -118,16 +113,26 @@ main{position:relative;max-width:1500px;margin:0 auto;padding:0 var(--gut) 120px
 .snap{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:7px 12px;font-size:13px;margin:14px 0 0}
 .snap b{margin-right:6px}
 .empty{color:var(--muted);font-size:13.5px;padding:16px;border:1px dashed var(--line);border-radius:var(--r);text-align:center}
-.pill{display:inline-flex;gap:4px;align-items:center;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:600;background:var(--chip);color:var(--muted);white-space:nowrap}
-.pill.open,.pill.high{background:var(--hot-bg);color:var(--hot)} .pill.running,.pill.medium,.pill.waiting,.pill.blocked,.pill.deferred,.pill.scheduled{background:var(--warn-bg);color:var(--warn)}
-.pill.closed,.pill.done,.pill.sent,.pill.ok{background:var(--ok-bg);color:var(--ok)} .pill.you,.pill.wip,.pill.draft{background:var(--accent-bg);color:var(--accent)}
-.pill.teal{background:var(--teal-bg);color:var(--teal)} .pill.rose{background:var(--rose-bg);color:var(--rose)} .pill.violet{background:var(--violet-bg);color:var(--violet)}
+/* one chip: the tone is a data attribute, the colours come from the tone's token pair */
+.chip{--tone:var(--muted);--tone-bg:var(--chip);--tone-line:var(--line);display:inline-flex;gap:var(--sp-1);align-items:center;white-space:nowrap;font-size:var(--fs-s);font-weight:var(--w-bold);line-height:1.5;border-radius:var(--r-pill);padding:0 9px;border:1px solid var(--tone-line);background:var(--tone-bg);color:var(--tone)}
+.chip[data-tone]{--tone-line:color-mix(in srgb,var(--tone) 45%,var(--line))}
+.chip[data-tone=ok]{--tone:var(--ok);--tone-bg:var(--ok-bg)} .chip[data-tone=warn]{--tone:var(--warn);--tone-bg:var(--warn-bg)} .chip[data-tone=hot]{--tone:var(--hot);--tone-bg:var(--hot-bg)}
+.chip[data-tone=info]{--tone:var(--accent);--tone-bg:var(--accent-bg)} .chip[data-tone=teal]{--tone:var(--teal);--tone-bg:var(--teal-bg)} .chip[data-tone=rose]{--tone:var(--rose);--tone-bg:var(--rose-bg)} .chip[data-tone=violet]{--tone:var(--violet);--tone-bg:var(--violet-bg)}
+.chip[data-tone=solid]{--tone:var(--on-accent);--tone-bg:var(--accent);--tone-line:var(--accent)}
+.tabs .chip{padding:0 6px;font-size:var(--fs-xs)}
+/* one button, three kinds: plain, primary (solid = «this does something») and toggle (soft blue + border = «on»; an unlit toggle is a plain button) */
+.btn{display:inline-flex;gap:var(--sp-1h);align-items:center;justify-content:center;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:var(--r-btn);padding:var(--sp-1) 11px;font-size:var(--fs-m);font-weight:var(--w-semi);white-space:nowrap}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn[data-done]{border-color:var(--ok);color:var(--ok)}
+.btn[data-kind=primary]{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:var(--w-bold)} .btn[data-kind=primary]:hover{color:var(--on-accent);filter:brightness(1.08)}
+.btn[data-kind=toggle]:is([aria-pressed=true],[aria-expanded=true],.on){background:var(--accent-bg);border-color:var(--accent);color:var(--accent);font-weight:var(--w-bold)}
+.btn b{font-size:var(--fs-xs);color:var(--muted)} .btn[aria-pressed=true] b{color:var(--accent)}
+.btn>i{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.btn:disabled{opacity:.45;cursor:default}
+.subf .btn,.mvs .btn,.bar2 .btn{padding:2px var(--sp-2h)}
+@media (pointer:coarse){.btn{min-height:var(--tap)}}
 .id{font:600 12px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--chip);border-radius:7px;padding:2px 7px;white-space:nowrap;border:0;color:inherit}
 button.id{color:var(--accent)} .id.dim{background:none;color:var(--muted);padding-left:0}
-.btn{border:1px solid var(--line);background:var(--bg);border-radius:9px;padding:4px 11px;font-size:12.5px;font-weight:600;white-space:nowrap}
-.btn:hover{border-color:var(--accent);color:var(--accent)} .btn.ok{border-color:var(--ok);color:var(--ok)}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff} .btn.primary:hover{color:#fff;filter:brightness(1.08)}
-.btn:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 /* sections that fold */
@@ -136,11 +141,9 @@ details.sec>summary{list-style:none;cursor:pointer;display:flex;gap:10px;align-i
 details.sec>summary::-webkit-details-marker{display:none}
 details.sec>summary::before{content:'▸';color:var(--muted);font-size:12px;width:12px}
 details.sec[open]>summary::before{content:'▾'}
-details.sec>summary .n{margin-left:auto}
+details.sec>summary .chip{margin-left:auto}
 details.sec>summary .hint{font-size:12.5px;font-weight:400;color:var(--muted)}
 details.sec>.body{padding-top:12px}
-.n{background:var(--chip);border-radius:999px;padding:1px 9px;font-size:12px;font-weight:700;color:var(--muted)}
-.n.acc{background:var(--accent);color:#fff}
 
 /* kanban */
 .kanban{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:12px;align-items:start}
@@ -153,9 +156,6 @@ details.sec>.body{padding-top:12px}
 .lane>header button[aria-expanded=true]::after{content:' ▾'}
 .lane>header .hint{margin-left:auto;font-size:12px;color:var(--muted)}
 .subf{display:flex;flex-wrap:wrap;gap:6px;margin:0 2px 10px}
-.chipb{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:1px 9px;font-size:13px;display:inline-flex;gap:5px;align-items:center}
-.chipb b{font-size:11.5px;color:var(--muted)}
-.chipb[aria-pressed=true]{border-color:var(--accent);background:var(--accent-bg)} .chipb[aria-pressed=true] b{color:var(--accent)}
 .tile{position:relative;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:12px;padding:8px 10px;margin-bottom:8px;box-shadow:var(--shadow);cursor:pointer}
 .tile.s-yours{border-left-color:var(--hot);background:color-mix(in srgb,var(--hot-bg) 45%,var(--card))} .tile.s-running{border-left-color:var(--accent)}
 .tile.s-person{border-left-color:var(--warn);background:color-mix(in srgb,var(--warn-bg) 45%,var(--card))} .tile.s-tool{border-left-color:var(--violet)} .tile.s-dev{border-left-color:var(--rose)}
@@ -402,7 +402,7 @@ footer{max-width:1500px;margin:0 auto;padding:0 var(--gut) 40px;color:var(--mute
   <div class="tools">
     <div class="lang" role="group" aria-label="Language"><button data-lang="en">EN</button><button data-lang="es">ES</button></div>
     <input type="search" id="q" autocomplete="off">
-    <button class="usebtn" id="usebtn" data-usage="toggle" aria-pressed="false"><i></i><span id="use-l"></span></button>
+    <button class="btn" data-kind="toggle" id="usebtn" data-usage="toggle" aria-pressed="false"><i></i><span id="use-l"></span></button>
   </div>
   <div class="hmeta"><span id="stamp" class="mono"></span><span id="gen" class="gen"></span></div>
 </div></header>
@@ -413,7 +413,7 @@ footer{max-width:1500px;margin:0 auto;padding:0 var(--gut) 40px;color:var(--mute
 <aside id="usage" hidden></aside>
 <button id="foldall" data-foldall="1" hidden></button>
 <div id="bar" role="region" aria-live="polite">
-  <div class="r"><b id="bar-n"></b><span id="bar-srv"></span><button class="btn" id="bar-toggle" data-bar="toggle"></button><button class="btn" id="bar-clear" data-bar="clear"></button><button class="btn" id="bar-copy" data-bar="copy"></button><button class="btn primary" id="bar-send" data-bar="send" hidden></button></div>
+  <div class="r"><b id="bar-n"></b><span id="bar-srv"></span><button class="btn" id="bar-toggle" data-bar="toggle"></button><button class="btn" id="bar-clear" data-bar="clear"></button><button class="btn" id="bar-copy" data-bar="copy"></button><button class="btn" data-kind="primary" id="bar-send" data-bar="send" hidden></button></div>
   <pre id="bar-out"></pre>
 </div>
 <footer><span id="foot-version"></span><span>·</span><a href="https://github.com/moisesjurad0/panoptic-board">panoptic-board</a><span>·</span><span>MIT</span></footer>
@@ -425,6 +425,9 @@ let DATA = JSON.parse(document.getElementById('board-data').textContent);
 let B = DATA.board;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+/* one chip: a word of state or severity maps to its tone; any other word is grey */
+const TONE = {open:'hot', high:'hot', hot:'hot', running:'warn', medium:'warn', waiting:'warn', blocked:'warn', deferred:'warn', scheduled:'warn', warn:'warn', closed:'ok', done:'ok', sent:'ok', ok:'ok', you:'info', wip:'info', draft:'info', info:'info', teal:'teal', rose:'rose', violet:'violet'};
+const tone = w => TONE[w] ? ` data-tone="${TONE[w]}"` : '';
 const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v && typeof v === 'object' ? v : d; } catch (e) { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 const store = {
@@ -685,10 +688,10 @@ async function poll(){
   if (typing()) refreshBar(); else render();          // never redraw under his hands while he types
 }
 function envChip(id){
-  if (SRV.err[id]) return `<span class="pill high">${t('p_error')}</span>`;
+  if (SRV.err[id]) return `<span class="chip" data-tone="hot">${t('p_error')}</span>`;
   const v = envOf(id); if (!v || v.state !== 'queued') return '';
   const m = Math.max(0, Math.floor((Date.now() - parse(v.received)) / 60000));
-  return m >= 3 ? `<span class="pill medium">${t('late')(m)}</span><button class="btn" data-copy="${esc(id + ', ' + v.text)}">${t('copy')}</button>` : `<span class="pill">${t('queued')(esc(hm(v.received)))}</span>`;
+  return m >= 3 ? `<span class="chip" data-tone="warn">${t('late')(m)}</span><button class="btn" data-copy="${esc(id + ', ' + v.text)}">${t('copy')}</button>` : `<span class="chip">${t('queued')(esc(hm(v.received)))}</span>`;
 }
 
 /* ---------------------------------------------------------------- pieces */
@@ -698,7 +701,7 @@ function ansUI(id, kind){
   const line = answerText(id), ready = line && a.ok !== line;
   return `<div class="ans">${opts.map(([v, k]) => `<label class="opt"><input type="radio" name="a-${esc(id)}" data-choice="${esc(id)}" value="${v}" ${a.c === v ? 'checked' : ''}>${t(k)}</label>`).join('')}
     <textarea data-ans="${esc(id)}" rows="1" placeholder="${esc(t(kind === 'outbox' ? 'whatChanged' : 'answerPh'))}">${esc(a.t || '')}</textarea>
-    <button class="btn primary" data-send="${esc(id)}" ${ready ? '' : 'disabled'}>${t(SRV.on && SRV.up ? 'send' : 'copy')}</button></div>`;
+    <button class="btn" data-kind="primary" data-send="${esc(id)}" ${ready ? '' : 'disabled'}>${t(SRV.on && SRV.up ? 'send' : 'copy')}</button></div>`;
 }
 function rowHtml(r, opt){
   const st_ = state(r), dec = isDecision(r), o = opt || {};
@@ -706,7 +709,7 @@ function rowHtml(r, opt){
   const notes = (r.notes || []).map(n => `<li><time>${esc(dm(n.at))}</time>${esc(n.text)} ${evidence(n.evidence)}</li>`).join('');
   const closed = r.closed ? `<li><time>${esc(dm(r.closed.at))}</time><b>✓</b> ${esc(r.closed.text)} ${evidence(r.closed.evidence)}</li>` : '';
   return `<article class="row ${st_} ${dec ? 'decision' : 'action'}" id="row-${esc(r.id)}" data-item="${esc(r.id)}">
-    <div class="h"><button class="id" data-open="${esc(r.group)}">${esc(cardNum(r.group))} ${esc(r.group)}</button><span class="pill ${st_ === 'open' ? (dec ? 'open' : 'you') : st_}">${dec ? '❓' : '🛠️'} ${label}</span>
+    <div class="h"><button class="id" data-open="${esc(r.group)}">${esc(cardNum(r.group))} ${esc(r.group)}</button><span class="chip"${tone(st_ === 'open' ? (dec ? 'open' : 'you') : st_)}>${dec ? '❓' : '🛠️'} ${label}</span>
       <span class="id">${esc(r.id)}</span>${envChip(r.id)}<span class="age" title="${esc(r.since)}">${age(r.since)}</span></div>
     <p class="q">${esc(r.question)}</p>
     ${r.recommendation ? `<div class="reco"><b>${t('reco')}:</b> ${esc(r.recommendation)}</div>` : ''}
@@ -719,7 +722,7 @@ function rowHtml(r, opt){
 }
 function sec(key, title, n, body, o){
   const opt = o || {};
-  return `<details class="sec" data-fold="${key}" ${foldOpen(key, opt.open !== false) ? 'open' : ''}><summary>${opt.icon ? opt.icon + ' ' : ''}${title}${opt.hint ? `<span class="hint">${opt.hint}</span>` : ''}<span class="n ${opt.acc && n ? 'acc' : ''}">${n}</span></summary><div class="body">${body}</div></details>`;
+  return `<details class="sec" data-fold="${key}" ${foldOpen(key, opt.open !== false) ? 'open' : ''}><summary>${opt.icon ? opt.icon + ' ' : ''}${title}${opt.hint ? `<span class="hint">${opt.hint}</span>` : ''}<span class="chip"${opt.acc && n ? ' data-tone="solid"' : ''}>${n}</span></summary><div class="body">${body}</div></details>`;
 }
 function lineHtml(){
   const l = DATA.line;
@@ -743,13 +746,13 @@ function tile(c){
   const badge = col === 'wip' || col === 'stopped' || col === 'done' ? `<span class="ks blq s-${sub}" title="${esc(t('k_' + sub))}">${SUB_ICON[sub]} ${esc(t('k_' + sub))}${by ? ': ' + esc(by) : ''}</span>` : '';
   const stopped = col === 'stopped' && c.status_since && !moved(c) ? `<span class="ks">⏸ ${age(c.status_since)}</span>` : '';
   const sig = `${nd ? `<span class="ks hot" title="${esc(t('decisions'))}">❓ ${nd}</span>` : ''}${na ? `<span class="ks acc" title="${esc(t('actions'))}">🛠️ ${na}</span>` : ''}${nr ? `<span class="ks" title="${esc(t('running'))}">▶ ${nr}</span>` : ''}`;
-  const body = !open ? '' : `<div class="kb">${c.note ? `<p>${esc(c.note)}</p>` : ''}${rows.length ? `<ul class="rows">${rows.map(r => `<li><span class="pill ${state(r) === 'running' ? 'running' : isDecision(r) ? 'open' : 'you'}">${state(r) === 'running' ? '▶' : isDecision(r) ? '❓' : '🛠️'}</span><a href="#row-${esc(r.id)}" data-row="${esc(r.id)}">${esc(r.id)}</a><span class="q">${esc(r.question)}</span></li>`).join('')}</ul>` : ''}</div>`;
+  const body = !open ? '' : `<div class="kb">${c.note ? `<p>${esc(c.note)}</p>` : ''}${rows.length ? `<ul class="rows">${rows.map(r => `<li><span class="chip"${tone(state(r) === 'running' ? 'running' : isDecision(r) ? 'open' : 'you')}>${state(r) === 'running' ? '▶' : isDecision(r) ? '❓' : '🛠️'}</span><a href="#row-${esc(r.id)}" data-row="${esc(r.id)}">${esc(r.id)}</a><span class="q">${esc(r.question)}</span></li>`).join('')}</ul>` : ''}</div>`;
   return `<article class="tile s-${sub}${open ? ' openk' : ''}${flagged ? ' flag' : ''}" data-open="${esc(c.id)}" data-tile="${esc(c.id)}" tabindex="0" role="button" draggable="true" aria-label="${esc(c.title)}">
     <div class="kh"><button class="kf" data-kfold="${esc(c.id)}" aria-expanded="${open}" title="${esc(t('foldCard'))}">${open ? '▾' : '▸'}</button><span class="ic">${esc(c.icon || '▫️')}</span><h4 title="${esc(c.title)}">${esc(c.title)}</h4><span class="dot ${esc(c.priority || 'normal')}"></span></div>
     <div class="kl"><span class="id">${cardNum(c.id)}</span><span class="id dim">${esc(c.id)}</span>${scoreOf(c) ? `<span class="ks">★ ${scoreOf(c)}</span>` : ''}${sig}${moved(c) ? `<span class="ks hot">↪ ${t('moved')}</span>` : ''}${flagged ? '<span class="ks hot">⚠</span>' : ''}${badge}${stopped}<span class="kw">${stopped ? '' : age(c.updated)}</span></div>${body}</article>`;
 }
 function subFilter(attr, cur, items){
-  return `<div class="subf" role="group" aria-label="${esc(t('filter'))}">${items.map(([v, ic, name, n]) => `<button class="chipb" data-${attr}="${v}" aria-pressed="${cur === v}" title="${esc(name)}" aria-label="${esc(name)} · ${n}">${ic}<b>${n}</b></button>`).join('')}</div>`;
+  return `<div class="subf" role="group" aria-label="${esc(t('filter'))}">${items.map(([v, ic, name, n]) => `<button class="btn" data-kind="toggle" data-${attr}="${v}" aria-pressed="${cur === v}" title="${esc(name)}" aria-label="${esc(name)} · ${n}">${ic}<b>${n}</b></button>`).join('')}</div>`;
 }
 function sortCards(g, col){
   const by = {score: (a, b) => scoreOf(b) - scoreOf(a) || String(b.updated).localeCompare(String(a.updated)), new: (a, b) => String(b.updated).localeCompare(String(a.updated)), old: (a, b) => String(a.updated).localeCompare(String(b.updated))}[st.sort];
@@ -771,7 +774,7 @@ function kanbanHtml(){
       sub = subFilter(SUBKEY[key], cur, [['', '🧹', t('clear'), n], ...SUBS[key].filter(k => cnt(k) || key !== 'stopped').map(k => [k, SUB_ICON[k], t('k_' + k), cnt(k)])]);
       if (cur) g = g.filter(c => subOf(c) === cur); }
     g = sortCards(g, key);
-    return `<section class="lane ${key}" data-col="${key}"><header><button data-kfcol="${key}" aria-expanded="${g.some(c => KF[c.id])}" title="${esc(t('foldLane'))}">${t(key)}</button><span class="n">${n}</span><span class="hint">${t('h_' + key)}</span></header>
+    return `<section class="lane ${key}" data-col="${key}"><header><button data-kfcol="${key}" aria-expanded="${g.some(c => KF[c.id])}" title="${esc(t('foldLane'))}">${t(key)}</button><span class="chip">${n}</span><span class="hint">${t('h_' + key)}</span></header>
       ${sub}${g.map(tile).join('') || `<div class="empty">${t(st.q ? 'noMatch' : 'emptyLane')}</div>`}</section>`; }).join('')}</div>`;
 }
 
@@ -807,14 +810,14 @@ function pendingHtml(){
 const localRead = m => !!m.read || (ANS[m.id] || {}).c === 'read';
 function msgHtml(m){
   const s = starred(m);
-  return `<div class="msg" id="msg-${esc(m.id)}"><div class="meta"><button class="starb" data-star="${esc(m.id)}" aria-pressed="${s}" title="${esc(t('mark'))}">${s ? '⭐' : '☆'} ${t('important')}</button><b>${esc(m.from)}</b><span>${esc(dm(m.date))}</span>${m.topic ? `<span class="pill">${esc(m.topic)}</span>` : ''}
-    ${localRead(m) ? `<span>✓ ${t('read')}</span>` : `<span class="pill medium">${t('unreadB')}</span>`}<span class="id dim">${esc(m.id)}</span></div>
+  return `<div class="msg" id="msg-${esc(m.id)}"><div class="meta"><button class="starb" data-star="${esc(m.id)}" aria-pressed="${s}" title="${esc(t('mark'))}">${s ? '⭐' : '☆'} ${t('important')}</button><b>${esc(m.from)}</b><span>${esc(dm(m.date))}</span>${m.topic ? `<span class="chip">${esc(m.topic)}</span>` : ''}
+    ${localRead(m) ? `<span>✓ ${t('read')}</span>` : `<span class="chip" data-tone="warn">${t('unreadB')}</span>`}<span class="id dim">${esc(m.id)}</span></div>
     ${m.title ? `<h3>${esc(m.title)}</h3>` : ''}<p>«${esc(m.text)}»</p>
-    <div class="acts">${m.chat ? `<button class="btn primary" data-chat="${esc(m.chat)}">${t('goMsg')}</button>` : ''}${m.doc ? docLink(m.doc) : ''}${m.read ? '' : `<button class="btn ${localRead(m) ? 'ok' : ''}" data-read="${esc(m.id)}">${localRead(m) ? '✓ ' : ''}${t('markRead')}</button>`}</div></div>`;
+    <div class="acts">${m.chat ? `<button class="btn" data-kind="primary" data-chat="${esc(m.chat)}">${t('goMsg')}</button>` : ''}${m.doc ? docLink(m.doc) : ''}${m.read ? '' : `<button class="btn"${localRead(m) ? ' data-done' : ''} data-read="${esc(m.id)}">${localRead(m) ? '✓ ' : ''}${t('markRead')}</button>`}</div></div>`;
 }
 function outHtml(m){
   const live = m.status === 'draft' || m.status === 'scheduled';
-  return `<article class="row out ${live ? 'open action' : 'closed'}" data-item="${esc(m.id)}"><div class="h"><span class="pill ${esc(m.status)}">${t('o_' + m.status)}</span><span>${t('to')} <b>${esc(m.to)}</b></span>${m.channel ? `<span class="pill">${esc(m.channel)}</span>` : ''}<span class="id">${esc(m.id)}</span>${envChip(m.id)}<span class="age">${age(m.status_at || m.created)}</span></div>
+  return `<article class="row out ${live ? 'open action' : 'closed'}" data-item="${esc(m.id)}"><div class="h"><span class="chip"${tone(esc(m.status))}>${t('o_' + m.status)}</span><span>${t('to')} <b>${esc(m.to)}</b></span>${m.channel ? `<span class="chip">${esc(m.channel)}</span>` : ''}<span class="id">${esc(m.id)}</span>${envChip(m.id)}<span class="age">${age(m.status_at || m.created)}</span></div>
     <pre>${esc(m.text)}</pre>${live ? `<div><button class="btn" data-copy="${esc(m.text)}">${t('copy')}</button></div>${ansUI(m.id, 'outbox')}` : ''}
     <div class="snd" aria-live="polite"><span class="plane">✈️</span><span class="snd-t"></span></div></article>`;
 }
@@ -841,7 +844,7 @@ function chatsHtml(){
     const s = starred(m);
     h += `<div class="bub ${m.who === 'you' ? 'you' : 'agent'}${st.focus === m.id ? ' focus' : ''}" id="chat-${esc(m.id)}"><div class="b">${esc(m.text)}<small>${m.who === 'you' ? t('youSay') : t('agentSay')} · ${esc(hm(m.at))} · ${esc(m.id)}</small></div><button class="starb" data-star="${esc(m.id)}" aria-pressed="${s}" title="${esc(t('mark'))}">${s ? '⭐' : '☆'}</button></div>`;
   }
-  return `<div class="wrap"><div class="bar2"><button class="chipb" data-marks="1" aria-pressed="${st.marksOnly}">⭐ ${t('onlyMarks')} <b>${marks.length}</b></button></div>
+  return `<div class="wrap"><div class="bar2"><button class="btn" data-kind="toggle" data-marks="1" aria-pressed="${st.marksOnly}">⭐ ${t('onlyMarks')} <b>${marks.length}</b></button></div>
     ${marks.length && !st.marksOnly ? `<div class="marks"><b>⭐ ${t('marks')}</b>${marks.map(m => `<button data-chat="${esc(m.id)}">${esc(dm(m.at))} · ${esc(m.text)}</button>`).join('')}</div>` : ''}
     ${h || `<div class="empty">${t('noMatch')}</div>`}</div>`;
 }
@@ -853,7 +856,7 @@ function agentRow(a){
   const ring = a.steps_total ? `<div class="ring ${a.state}" style="--p:${Math.min(100, (a.steps_done || 0) / a.steps_total * 100)}">${a.steps_done || 0}/${a.steps_total}</div>` : `<div class="ring" title="${esc(t('noSteps'))}">–</div>`;
   const what = a.title, b = (k, lab) => `<button class="btn" data-copy="${esc(k)}" title="${esc(t('agTip'))}">${t(lab)}</button>`;
   const acts = a.state === 'idle' ? b(t('cmdResume')(a.id, what), 'resume') + b(`panoptic-board agent set ${a.id} --state closed`, 'closeA') : alive ? b(t('cmdAsk')(a.id, what), 'ask') : '';
-  return `<div class="agrow">${ring}<div><div class="t">${esc(a.title)} <span class="pill ${a.state === 'working' ? 'ok' : a.state === 'waiting' ? 'medium' : a.state === 'idle' ? 'you' : ''}">${AG_ICON[a.state]} ${t('a_' + a.state)}</span></div>
+  return `<div class="agrow">${ring}<div><div class="t">${esc(a.title)} <span class="chip"${tone(a.state === 'working' ? 'ok' : a.state === 'waiting' ? 'medium' : a.state === 'idle' ? 'you' : '')}>${AG_ICON[a.state]} ${t('a_' + a.state)}</span></div>
     <div class="m">${a.model ? `<b>${esc(a.model)}</b> · ` : ''}${t('started')} ${esc(dm(a.started))} · ${t(alive ? 'runs' : 'lasted')} <b>${span(dur)}</b> · ${quiet > 1 ? t('silent')(span(quiet)) : t('signalNow')} · <code>${esc(a.id)}</code></div>
     <div class="m">${t('lastStep')} <b>${esc(a.last_step || '—')}</b></div>${a.waits_on ? `<div class="m">⏳ ${t('waitsOn')} ${esc(a.waits_on)}</div>` : ''}</div><div class="acts">${acts}</div></div>`;
 }
@@ -872,7 +875,7 @@ function timelineHtml(as){
 }
 function agentsHtml(){
   const all = list('agents').filter(a => hit(a.id, a.title, a.row, a.last_step)), of = s => all.filter(a => a.state === s), alive = [...of('working'), ...of('waiting'), ...of('idle')], rest = all.filter(a => !alive.includes(a));
-  const grp = s => `<h2 class="g">${AG_ICON[s]} ${t('a_' + s)} <span class="n">${of(s).length}</span></h2><p class="sub" style="margin-bottom:6px">${t('g_' + s)}</p>${agentGroups(of(s)) || `<div class="empty">${t('nothing')}</div>`}`;
+  const grp = s => `<h2 class="g">${AG_ICON[s]} ${t('a_' + s)} <span class="chip">${of(s).length}</span></h2><p class="sub" style="margin-bottom:6px">${t('g_' + s)}</p>${agentGroups(of(s)) || `<div class="empty">${t('nothing')}</div>`}`;
   return `${snapHtml()}<h1 class="vt">${t('agTitle')}</h1><p class="sub">${esc(t('agSub')(of('working').length + of('waiting').length, list('agents').length))}</p>
     <div class="tiles3">${['working', 'waiting', 'idle'].map(s => `<div class="agt ${s} ${of(s).length ? '' : 'zero'}"><div class="nn">${of(s).length}</div><div class="l">${AG_ICON[s]} ${t('a_' + s)}</div><div class="d">${t('d_' + s)}</div></div>`).join('')}</div>
     ${grp('working')}${grp('waiting')}${grp('idle')}${timelineHtml(alive)}
@@ -899,7 +902,7 @@ function progressHtml(){
 /* ---------------------------------------------------------------- briefs */
 function briefHtml(b){
   const u = b.urgency, cls = u === 'high' ? 'high' : u === 'medium' ? 'medium' : '';
-  return `<article class="brief row" data-item="${esc(b.id)}" style="border-left:4px solid var(--${u === 'high' ? 'hot' : u === 'medium' ? 'warn' : 'line'})"><div class="h"><span class="pill ${cls}">${t('urg')} ${t('u_' + u)}</span><span class="id">${esc(b.id)}</span>${envChip(b.id)}
+  return `<article class="brief row" data-item="${esc(b.id)}" style="border-left:4px solid var(--${u === 'high' ? 'hot' : u === 'medium' ? 'warn' : 'line'})"><div class="h"><span class="chip"${tone(cls)}>${t('urg')} ${t('u_' + u)}</span><span class="id">${esc(b.id)}</span>${envChip(b.id)}
       <span class="age">${t('opened')} ${esc(dm(b.opened))} · ${age(b.opened)}${b.due ? ` · <b>${t('due')} ${esc(dm(b.due))}</b>` : ''}</span></div>
     <h3>${esc(b.title)}</h3>
     <details data-fold="b:${esc(b.id)}" ${foldOpen('b:' + b.id, b.urgency === 'high' && !b.closed) ? 'open' : ''}><summary>${t('brFold')}</summary><dl><dt>${t('problem')}</dt><dd>${esc(b.problem)}</dd><dt>${t('reco')}</dt><dd>${esc(b.recommendation)}</dd>
@@ -921,12 +924,12 @@ function libraryHtml(){
   return `<div class="wrap"><p class="sub" style="margin-top:18px">${esc(t('libSub')(docs.filter(d => !d.read).length, docs.length))}</p>
     ${groups.map(g => `<div class="docg"><h3>${g ? esc(cardNum(g) + ' ' + cardTitle(g)) : t('noCard')}</h3>${docs.filter(d => (d.group || '') === g).sort((a, b) => (isRead(a) - isRead(b)) || String(b.modified).localeCompare(String(a.modified))).map(d => `
       <div class="docr ${isRead(d) ? 'read' : ''}"><div class="ic">≡</div><div><a class="ttl" href="${esc(d.path)}">${esc(d.title)}</a><p><b>${t('why')}:</b> ${esc(d.why)}</p><p><span class="id dim">${esc(d.id)}</span> ${t('modified')} ${esc(dm(d.modified))}${d.read ? ` · ✓ ${t('read')} ${esc(dm(d.read))}` : ''}</p></div>
-      ${d.read ? '' : `<button class="btn ${isRead(d) ? 'ok' : ''}" data-read="${esc(d.id)}">${isRead(d) ? '✓ ' : ''}${t('markRead')}</button>`}</div>`).join('')}</div>`).join('') || `<div class="empty">${t('nothing')}</div>`}</div>`;
+      ${d.read ? '' : `<button class="btn"${isRead(d) ? ' data-done' : ''} data-read="${esc(d.id)}">${isRead(d) ? '✓ ' : ''}${t('markRead')}</button>`}</div>`).join('')}</div>`).join('') || `<div class="empty">${t('nothing')}</div>`}</div>`;
 }
 
 /* ---------------------------------------------------------------- health */
 function findHtml(h){
-  return `<div class="find ${esc(h.severity)}"><h3><span class="pill ${h.severity === 'high' ? 'rose' : h.severity === 'medium' ? 'medium' : ''}">${t('u_' + h.severity)}</span>${esc(h.title)}</h3>
+  return `<div class="find ${esc(h.severity)}"><h3><span class="chip"${tone(h.severity === 'high' ? 'rose' : h.severity === 'medium' ? 'medium' : '')}>${t('u_' + h.severity)}</span>${esc(h.title)}</h3>
     <div class="m"><span>${t('since')} <b>${esc(dm(h.since))}</b> · ${age(h.since)}</span>${h.source ? `<span>${t('says')}: ${esc(h.source)}</span>` : ''}<span class="id dim">${esc(h.id)}</span></div>
     ${h.command ? `<div class="m"><span>${t('howTo')}</span><code>${esc(h.command)}</code><button class="btn" data-copy="${esc(h.command)}">${t('copy')}</button></div>` : ''}
     ${h.detail ? `<details><summary class="m" style="cursor:pointer">${t('detail')}</summary><p class="ctx">${esc(h.detail)}</p></details>` : ''}</div>`;
@@ -935,11 +938,11 @@ function healthHtml(){
   const rank = {high: 0, medium: 1, low: 2}, all = list('health').filter(h => hit(h.id, h.title, h.source, h.detail)).sort((a, b) => rank[a.severity] - rank[b.severity] || String(b.since).localeCompare(String(a.since)));
   const fresh = all.filter(h => !h.known), known = all.filter(h => h.known), cnt = s => all.filter(h => h.severity === s).length, inv = list('inventory');
   return `${snapHtml()}<p class="sub" style="margin-top:12px">${t('heSub')}</p>
-    <div class="bar2" style="margin-top:0"><span class="pill rose">${cnt('high')} · ${t('u_high')}</span><span class="pill medium">${cnt('medium')} · ${t('u_medium')}</span><span class="pill">${cnt('low')} · ${t('u_low')}</span><span class="sub" style="margin:0">${all.length} ${t('total')}</span></div>
+    <div class="bar2" style="margin-top:0"><span class="chip" data-tone="rose">${cnt('high')} · ${t('u_high')}</span><span class="chip" data-tone="warn">${cnt('medium')} · ${t('u_medium')}</span><span class="chip">${cnt('low')} · ${t('u_low')}</span><span class="sub" style="margin:0">${all.length} ${t('total')}</span></div>
     ${sec('h:new', t('heNew'), fresh.length, fresh.map(findHtml).join('') || `<div class="empty">${t('nothing')}</div>`, {hint: t('heNewHint'), acc: true})}
     ${sec('h:known', t('heKnown'), known.length, known.map(findHtml).join(''), {hint: t('heKnownHint'), open: false})}
     ${sec('h:usage', t('heUsage'), Object.keys(useSum(30).c).length, usageTable(), {hint: t('heUsageHint'), open: false})}
-    ${sec('h:inv', t('heInv'), inv.length, `<table class="tb"><tbody>${inv.map(x => `<tr><td><span class="pill ${x.kind === 'hook' ? 'violet' : 'teal'}">${t(x.kind === 'hook' ? 'hook' : 'schedule')}</span></td><td class="mono">${esc(x.name)}</td><td>${esc(x.what)}</td><td class="r">${t('lastRun')} ${esc(dm(x.last_run))}</td></tr>`).join('')}</tbody></table>`, {hint: t('heInvHint'), open: false})}`;
+    ${sec('h:inv', t('heInv'), inv.length, `<table class="tb"><tbody>${inv.map(x => `<tr><td><span class="chip"${tone(x.kind === 'hook' ? 'violet' : 'teal')}>${t(x.kind === 'hook' ? 'hook' : 'schedule')}</span></td><td class="mono">${esc(x.name)}</td><td>${esc(x.what)}</td><td class="r">${t('lastRun')} ${esc(dm(x.last_run))}</td></tr>`).join('')}</tbody></table>`, {hint: t('heInvHint'), open: false})}`;
 }
 
 /* ---------------------------------------------------------------- usage telemetry: this browser only. It keeps names of controls, seconds and positions; it never reads a text.
@@ -1013,10 +1016,10 @@ function drawerHtml(c){
   const rows = allRows().filter(r => r.group === c.id), live = rows.filter(r => !r.closed), fronts = list('progress').filter(f => f.card === c.id), docs = list('docs').filter(d => d.group === c.id);
   const ags = list('agents').filter(a => rows.some(r => r.id === a.row) && a.state !== 'closed' && a.state !== 'failed'), s = statusOf(c), sub = subOf(c);
   return `<header><span style="font-size:22px">${esc(c.icon || '▫️')}</span><h2>${esc(c.title)}</h2><button class="btn" data-close="drawer">${t('close')}</button></header><div class="db">
-    <div class="h" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="id">${cardNum(c.id)}</span><span class="id dim">${esc(c.id)}</span><span class="pill ${esc(s)}">${t('s_' + s)}</span><span class="pill">${SUB_ICON[sub]} ${t('k_' + sub)}</span>${scoreOf(c) ? `<span class="pill">★ ${scoreOf(c)}</span>` : ''}${moved(c) ? `<span class="pill high">↪ ${t('moved')}</span>` : ''}</div>
+    <div class="h" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="id">${cardNum(c.id)}</span><span class="id dim">${esc(c.id)}</span><span class="chip"${tone(esc(s))}>${t('s_' + s)}</span><span class="chip">${SUB_ICON[sub]} ${t('k_' + sub)}</span>${scoreOf(c) ? `<span class="chip">★ ${scoreOf(c)}</span>` : ''}${moved(c) ? `<span class="chip" data-tone="hot">↪ ${t('moved')}</span>` : ''}</div>
     ${c.note ? `<p class="ctx">${esc(c.note)}</p>` : ''}
     ${c.blocker && !moved(c) ? `<div class="reco" style="background:var(--warn-bg)"><b style="color:var(--warn)">${t('blockedBy')}:</b> ${SUB_ICON[c.blocker.kind]} ${t('k_' + c.blocker.kind)}${c.blocker.by ? ' · ' + (c.blocker.kind === 'card' && cardById(c.blocker.by) ? `<button class="id" data-open="${esc(c.blocker.by)}">${esc(c.blocker.by)}</button>` : esc(c.blocker.by)) : ''}${c.status_since ? ` · ${t('stoppedFor')} ${age(c.status_since)}` : ''}</div>` : ''}
-    <h3>${t('drawerMove')}</h3><div class="mvs">${['todo', 'wip', 'waiting', 'blocked', 'deferred', 'done', 'dropped'].map(x => `<button class="chipb" data-move="${x}" data-card="${esc(c.id)}" aria-pressed="${s === x}">${t('s_' + x)}</button>`).join('')}</div>
+    <h3>${t('drawerMove')}</h3><div class="mvs">${['todo', 'wip', 'waiting', 'blocked', 'deferred', 'done', 'dropped'].map(x => `<button class="btn" data-kind="toggle" data-move="${x}" data-card="${esc(c.id)}" aria-pressed="${s === x}">${t('s_' + x)}</button>`).join('')}</div>
     ${live.length ? `<h3>${t('drawerRows')} · ${live.length}</h3><div class="list">${live.map(r => rowHtml(r, {answer: state(r) === 'open'})).join('')}</div>` : ''}
     ${ags.length ? `<h3>${t('drawerAgents')}</h3><div class="work">${ags.map(agentRow).join('')}</div>` : ''}
     ${fronts.length ? `<h3>${t('drawerFronts')}</h3>${fronts.map(frontHtml).join('')}` : ''}
@@ -1036,11 +1039,11 @@ const VIEWS = {
   library(){ return libraryHtml(); },
   health(){ return healthHtml(); },
 };
-const bd = (n, ic, cls) => n ? `<span class="bd ${cls}">${ic} ${n}</span>` : '';
+const bd = (n, ic, cls) => n ? `<span class="chip"${tone(cls)}>${ic} ${n}</span>` : '';
 const BADGES = {
   pending: () => bd(DATA.line.decisions + DATA.line.actions, '🔔', 'hot'),
   inbox: () => bd(DATA.line.inbox, '📬', 'teal') + bd(DATA.counts.outbox, '📤', 'rose'),
-  agents: () => bd(DATA.counts.agents, '🤖', 'acc'),
+  agents: () => bd(DATA.counts.agents, '🤖', 'you'),
   progress: () => bd(DATA.counts.yours, '🙋', 'hot'),
   briefs: () => bd(DATA.counts.briefs, '🗂️', ''),
   library: () => bd(list('docs').filter(d => !d.read).length, '📄', ''),
@@ -1062,7 +1065,7 @@ function tabsFit(){
   let k = ws.length; if (ws.reduce((a, b) => a + b, 0) > avail) { for (k = ws.length - 1; k > 0; k--) if (ws.slice(0, k).reduce((a, b) => a + b, 0) + moreW <= avail) break; }
   tabs.slice(k).forEach(b => pop.appendChild(b));
   mo.hidden = k === tabs.length; mo.classList.toggle('on', !!pop.querySelector(`button[data-view="${st.view}"]`));
-  $('#more-n').innerHTML = bd([...pop.querySelectorAll('.bd')].reduce((a, e) => a + (parseInt(e.textContent.replace(/\D+/g, ''), 10) || 0), 0), '➕', 'hot');
+  $('#more-n').innerHTML = bd([...pop.querySelectorAll('.chip')].reduce((a, e) => a + (parseInt(e.textContent.replace(/\D+/g, ''), 10) || 0), 0), '➕', 'hot');
   pill();
 }
 function pill(){
@@ -1079,7 +1082,7 @@ function refreshBar(){
   $('#bar-n').textContent = lines.length === 1 ? t('bar1') : t('barN')(lines.length);
   $('#bar-out').textContent = lines.map(lineOf).join('\n');
   $('#bar-toggle').textContent = t(st.bar ? 'hide' : 'view'); $('#bar-copy').textContent = t('copy'); $('#bar-clear').textContent = t('clearAll');
-  $('#bar-send').textContent = t(SRV.busy ? 'p_sending' : 'sendAll'); $('#bar-send').hidden = !up; $('#bar-send').disabled = SRV.busy; $('#bar-copy').classList.toggle('primary', !up);
+  $('#bar-send').textContent = t(SRV.busy ? 'p_sending' : 'sendAll'); $('#bar-send').hidden = !up; $('#bar-send').disabled = SRV.busy; { const c = $('#bar-copy'); if (up) delete c.dataset.kind; else c.dataset.kind = 'primary'; }
   $('#bar-srv').textContent = ids.length ? t('barErr')(ids.join(', ')) : SRV.on && !SRV.up ? t('barOff') : '';
   const can = new Set(lines.map(e => e.id));
   document.querySelectorAll('button[data-send]').forEach(b => { b.disabled = SRV.busy || !can.has(b.dataset.send); b.textContent = t(up ? 'send' : 'copy'); });
@@ -1113,7 +1116,7 @@ function go(view, anchor){
   else window.scrollTo(0, 0);
 }
 function copyText(btn, text){
-  const done = () => { const old = btn.textContent; btn.textContent = t('copied'); btn.classList.add('ok'); setTimeout(() => { btn.textContent = old; btn.classList.remove('ok'); }, 1200); };
+  const done = () => { const old = btn.textContent; btn.textContent = t('copied'); btn.dataset.done = ''; setTimeout(() => { btn.textContent = old; delete btn.dataset.done; }, 1200); };
   (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(done, done);
 }
 function setMove(id, status){ const c = cardById(id); if (!c) return; if (status === c.status) delete MV[id]; else MV[id] = status; delete MV_OK[id]; save('panoptic-moves', MV); render(); }
