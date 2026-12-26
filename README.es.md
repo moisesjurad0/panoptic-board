@@ -115,7 +115,7 @@ Si corres un solo agente y unas pocas tareas, basta un archivo común. Tampoco o
 ## Documentación
 
 - [docs/design/overview.md](docs/design/overview.md): objetivos, requisitos, arquitectura, modelo de datos, modos de falla, pruebas (en inglés)
-- [docs/adr/](docs/adr/): por qué está construido así (0001 a 0008, en inglés)
+- [docs/adr/](docs/adr/): por qué está construido así (0001 a 0009, en inglés)
 - [CONTRIBUTING](CONTRIBUTING.md) · [SECURITY](SECURITY.md) · [CHANGELOG](CHANGELOG.md)
 - [docs/tour.es.md](docs/tour.es.md): un recorrido por las nueve vistas, con capturas
 - [docs/reference.es.md](docs/reference.es.md): comandos, un solo camino de escritura, modelo de lectura y servidor en vivo, formato de datos, alcance

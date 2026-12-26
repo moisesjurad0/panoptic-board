@@ -114,7 +114,7 @@ If you run one agent and a handful of tasks, a plain file is enough. It also has
 ## Documentation
 
 - [docs/design/overview.md](docs/design/overview.md): goals, requirements, architecture, data model, failure modes, tests
-- [docs/adr/](docs/adr/): why it is built this way (0001 to 0008)
+- [docs/adr/](docs/adr/): why it is built this way (0001 to 0009)
 - [CONTRIBUTING](CONTRIBUTING.md) · [SECURITY](SECURITY.md) · [CHANGELOG](CHANGELOG.md)
 - [docs/tour.md](docs/tour.md): a tour of the nine views, with screenshots
 - [docs/reference.md](docs/reference.md): commands, the one write path, the read model and the live server, data format, scope

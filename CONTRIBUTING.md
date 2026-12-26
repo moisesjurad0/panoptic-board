@@ -16,6 +16,7 @@ Thanks for helping. The most valuable contribution is a **real use**: a lesson f
 3. **One write path.** Every change to the board file goes through `store.mutate`, so the "nothing else moved" check keeps working ([ADR 0002](docs/adr/0002-one-write-path.md)).
 4. **Sanitize examples.** No company names, internal hostnames, emails, ids, tokens or names of colleagues in issues, tests or sample data.
 5. English is the primary language of the code and docs.
+6. **The look reads tokens.** A colour in a component is `var(--…)`, never a hex value; a new label is a `.chip` with a `data-tone`, a new button is a `.btn` with a kind, and every text tone reaches 4.5:1 on its fill in both schemes ([ADR 0009](docs/adr/0009-shared-design-base-one-chip-three-buttons.md)).
 
 ## Development
 

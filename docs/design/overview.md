@@ -81,9 +81,25 @@ The board "does not add up" when a `wip` card has no rows, when a card that is n
 | The read model is damaged or out of date | Delete it and run `index --rebuild`; `doctor --integrity` checks SQLite and the text index against the messages | `infrastructure/sqlite/rebuild.py`, `integrity.py` |
 | A request tries to read another file | Nothing from a request is used to build a path | `tests/architecture/test_no_request_path_join.py` |
 
+## Look
+
+The page's look is a copy, inside `template.html`, of a small shared base (token names and scales) and one theme (values), decided in [ADR 0009](../adr/0009-shared-design-base-one-chip-three-buttons.md). Components read tokens and never write a colour.
+
+| Piece | Rule |
+|---|---|
+| Colour | one `:root` block and its dark media block; every tone is a pair, `--x` and `--x-bg`; text on a solid fill is `--on-accent` |
+| Contrast | every tone reaches 4.5:1 on its soft fill, on a card and on the page, in both schemes; pinned by `tests/test_design_base.py` |
+| Chip | `.chip` with `data-tone` (`ok`, `warn`, `hot`, `info`, `teal`, `rose`, `violet`, `solid`); a state word maps to a tone in `TONE` in the script |
+| Button | `.btn`; `data-kind="primary"` or `"toggle"`; a toggle is lit by `aria-pressed`, `aria-expanded` or `.on`; `data-done` marks a finished action |
+| Touch | a button is 44 px tall on a coarse pointer |
+| Motion | every animation is off under `prefers-reduced-motion` |
+
+Light values (accent `#2265d9`, ok `#1b7a51`, warn `#936119`, hot `#bf400c`, teal `#0a736e`, rose `#b8315a`) and the dark ones are in the `:root` blocks; read them there, so there is one place to be wrong.
+
 ## Test strategy
 
 - Tests go through the public interface (`cli.main`, `store`, `model`, `build.render`), written first (`CONTRIBUTING.md`).
+- Look: `tests/test_design_base.py` and `tests/test_design_components.py` read the template's CSS and script (values, 4.5:1 contrast, one chip, three buttons).
 - Layers: `lint-imports` plus architecture tests that plant a violation to prove each gate can fail.
 - Concurrency: real processes, not threads (`tests/test_concurrency.py`).
 - HTTP: unit tests against the ASGI app and probes against a real `uvicorn`; the served page in a real browser is behind `pytest -m e2e` (Playwright).
