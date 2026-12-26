@@ -11,6 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Documentation: a design overview, eight decision records (`docs/`), a README that no longer claims zero dependencies (the board core is standard-library only; the live server, read model and MCP tools need four packages) and a corrected development install (`pip install -e ".[dev]"`, which the architecture tests need).
 - Python 3.11 is the oldest supported version. The declared FastAPI floor already needed it, so `pip install` failed on 3.10.
 - The Tailscale listener (`serve --remote`) now reads and writes, so the board can be used from a phone: the answers tray is on it and a post is judged by the same gate as a local one (secret path, the listener's own `Host`, `Origin` absent or exactly that `Host`, JSON, size, Fetch Metadata). Starting the editor (`/api/v1/abrir`) stays local. `--remote-readonly` keeps the old behaviour (reads only, no tray).
+- On a phone, the board and the pending view no longer scroll sideways: the single column can shrink and the in-progress lines wrap (`tests/e2e/test_narrow_screen.py`).
 
 ### Added
 - `panoptic-board serve --profile NAME`: a FastAPI server under a secret path with the contract of the old server ported as tests (host, origin and secret checks, JSON-only posts of at most 16 KB, a read-only Tailscale listener) and `/api/v1/board` (ETag, gzip, single-flight, stale fallback), chats, health and answers. It keeps its own settings file.
