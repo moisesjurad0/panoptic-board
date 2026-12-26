@@ -11,25 +11,35 @@
 try { var s = localStorage.getItem('panoptic-title'); if (s === 'stripes' || s === 'plain') document.documentElement.dataset.title = s; } catch (e) {}
 </script>
 <style>
+/* Design base 0.1.1, board theme. Names and scales are the base's; values are the theme's.
+   teal, rose, violet and --lane are this page's own tones (one project only, so they stay here). */
 :root{
   color-scheme:light dark;
+  /* base: type size, weight, space, corners, layers, touch target */
+  --fs-xs:11px; --fs-s:12px; --fs-m:13px; --fs-n:14px; --fs-l:15px; --fs-lg:16px; --fs-xl2:20px; --fs-2xl:22px;
+  --w-semi:600; --w-bold:700;
+  --sp-1:4px; --sp-1h:6px; --sp-2:8px; --sp-2h:10px; --sp-3:12px; --sp-3h:14px; --sp-4:16px; --sp-4h:18px; --sp-5:24px;
+  --r-xs:4px; --r-s:6px; --r-m:8px; --r-md:10px; --r-lg:12px; --r-l:14px; --r-xl:16px; --r-pill:999px;
+  --z-sticky:20; --z-drawer:31; --z-toast:60; --tap:44px;
+  /* theme: light */
   --bg:#f6f5f2; --card:#ffffff; --ink:#1d1d1f; --muted:#6b6b70; --line:#e4e2dc; --chip:#f0eee8; --lane:#efede7;
-  --accent:#2f6fde; --accent-bg:#e8f0fd; --ok:#1f8a5b; --ok-bg:#e3f4ec; --warn:#b7791f; --warn-bg:#fbf1dd;
-  --hot:#c2410c; --hot-bg:#fdebdd; --teal:#0c7f7a; --teal-bg:#dff3f1; --rose:#c0355a; --rose-bg:#fbe4ea; --violet:#6d4fc4; --violet-bg:#ece7fa;
-  --shadow:0 1px 2px rgba(0,0,0,.05),0 6px 18px rgba(0,0,0,.05); --r:14px; --gut:16px;
+  --accent:#2265d9; --accent-bg:#e8f0fd; --on-accent:#ffffff; --ok:#1b7a51; --ok-bg:#e3f4ec; --warn:#936119; --warn-bg:#fbf1dd;
+  --hot:#bf400c; --hot-bg:#fdebdd; --teal:#0a736e; --teal-bg:#dff3f1; --rose:#b8315a; --rose-bg:#fbe4ea; --violet:#6d4fc4; --violet-bg:#ece7fa;
+  --shadow:0 1px 2px rgba(0,0,0,.05),0 6px 18px rgba(0,0,0,.05); --r:14px; --r-btn:8px; --gut:16px;
+  --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; --font-head:var(--font);
   --tl:.55; --tc:.17;
 }
 @media (prefers-color-scheme: dark){
   :root{
     --bg:#121214; --card:#1c1c1f; --ink:#ececee; --muted:#9d9da4; --line:#2c2c31; --chip:#26262b; --lane:#17171a;
-    --accent:#6b9bff; --accent-bg:#1f2a3d; --ok:#46c08a; --ok-bg:#16291f; --warn:#e0a94a; --warn-bg:#2c2412;
+    --accent:#6b9bff; --accent-bg:#1f2a3d; --on-accent:#0b1020; --ok:#46c08a; --ok-bg:#16291f; --warn:#e0a94a; --warn-bg:#2c2412;
     --hot:#ff9a62; --hot-bg:#3a2316; --teal:#3fc9b4; --teal-bg:#12302c; --rose:#ff7d9c; --rose-bg:#3a1a24; --violet:#a994ff; --violet-bg:#261f3d;
     --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 18px rgba(0,0,0,.3);
     --tl:.78; --tc:.14;
   }
 }
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font)}
 a{color:var(--accent);text-decoration:none} a:hover{text-decoration:underline}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
