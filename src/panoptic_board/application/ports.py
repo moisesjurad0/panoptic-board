@@ -126,7 +126,10 @@ class AssetSource(Protocol):
     """The files a profile hands to the page it serves: history days, usage figures, document previews. Read-only. The server only
     passes on a name that stays inside its folder (`/`-separated, no `..`, no hidden or drive-like part); the profile decides what exists.
     A source may also have `see_board(snapshot)`: it is called with the board answer being served before each lookup, so a profile can let
-    only what that board links be read (a document preview) instead of everything its folder holds."""
+    only what that board links be read (a document preview) instead of everything its folder holds. Computing that answer can be slow, so a
+    source that has `see_board` may also have `needs_board(name) -> bool`: when it answers `False` for a name, that lookup is served
+    without fetching the board (history days and usage figures do not depend on it). Anything else, a missing method, an error or a
+    non-`False` answer, means the board is fetched as before (fail closed)."""
 
     def lookup(self, name: str) -> Asset | None: ...
 

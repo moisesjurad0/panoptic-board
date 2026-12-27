@@ -116,6 +116,18 @@ def _not_found() -> Response:
     return Response(b"", status_code=404, media_type=_JSON)
 
 
+def _needs_board(assets, name: str) -> bool:
+    """Whether a lookup must be told which board is being served. A source that does not say, says something other than `False`, or fails
+    saying, gets the board: the board is only skipped when the source itself answered `False` (fail closed)."""
+    ask = getattr(assets, "needs_board", None)
+    if ask is None:
+        return True
+    try:
+        return ask(name) is not False
+    except Exception:
+        return True
+
+
 def create_app(*, secret: str, listener: Listener, queries: ChatQueries, board: BoardService | None = None,
                tray: AnswerTray | None = None, now: Callable[[], str] | None = None, bus: EventBus | None = None,
                page: PageShell | None = None, heartbeat: float = 15.0, framing: str = "vscode",
@@ -345,7 +357,7 @@ def create_app(*, secret: str, listener: Listener, queries: ChatQueries, board: 
             if not _safe_asset_name(name):
                 return _not_found()
             see_board = getattr(assets, "see_board", None)
-            if see_board is not None and board is not None:       # a source that previews only what the board links learns which board this is
+            if see_board is not None and board is not None and _needs_board(assets, name):       # a source that previews only what the board links learns which board this is
                 try:
                     see_board(board.get())
                 except BoardUnavailable:

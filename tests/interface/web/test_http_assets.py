@@ -100,3 +100,55 @@ def test_when_the_board_is_unavailable_the_source_is_told_there_is_none_so_it_ca
     monkeypatch.setattr(stack["service"], "get", down)
     c.get(url("/vista/ai/doc.md.html"))
     assert assets.boards[-1] is None, "fail closed: the source learns that no board is being served"
+
+
+class SelectiveAssets(BoardAwareAssets):
+    """A source that says which names need the board: the history days and the usage figures do not."""
+    def __init__(self, answer=False):
+        super().__init__()
+        self.answer, self.asked_needs = answer, []
+
+    def needs_board(self, name):
+        self.asked_needs.append(name)
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer(name) if callable(self.answer) else self.answer
+
+
+def _count_board_reads(stack, monkeypatch):
+    reads = []
+    real = stack["service"].get
+    monkeypatch.setattr(stack["service"], "get", lambda: reads.append(1) or real())
+    return reads
+
+
+def test_a_name_that_does_not_need_the_board_is_served_without_recomputing_it(stack, monkeypatch):
+    reads, assets = _count_board_reads(stack, monkeypatch), SelectiveAssets(False)
+    r = make_client(stack, assets=assets).get(url("/historial/2026-12-14.js"))
+    assert r.status_code == 200 and reads == [] and assets.boards == [] and assets.asked_needs == ["historial/2026-12-14.js"]
+
+
+def test_a_name_that_needs_the_board_still_learns_which_board_this_is(stack, monkeypatch):
+    reads, assets = _count_board_reads(stack, monkeypatch), SelectiveAssets(lambda name: name.startswith("vista/"))
+    c = make_client(stack, assets=assets)
+    assert c.get(url("/historial/2026-12-14.js")).status_code == 200 and reads == []
+    assert c.get(url("/vista/ai/doc.md.html")).status_code == 200 and len(reads) == 1 and len(assets.boards) == 1
+
+
+def test_a_source_that_cannot_say_or_fails_saying_gets_the_board_as_before(stack, monkeypatch):
+    reads = _count_board_reads(stack, monkeypatch)
+    for answer in (True, RuntimeError("cannot tell"), None):          # yes, an error and a non-answer all fail closed
+        before = len(reads)
+        assets = SelectiveAssets(answer)
+        assert make_client(stack, assets=assets).get(url("/vista/ai/doc.md.html")).status_code == 200
+        assert len(reads) == before + 1 and len(assets.boards) == 1, answer
+
+
+def test_a_name_that_does_not_need_the_board_is_served_even_when_the_board_is_down(stack, monkeypatch):
+    from panoptic_board.application.queries.board import BoardUnavailable
+
+    def down():
+        raise BoardUnavailable("down")
+    monkeypatch.setattr(stack["service"], "get", down)
+    assets = SelectiveAssets(False)
+    assert make_client(stack, assets=assets).get(url("/historial/2026-12-14.js")).status_code == 200 and assets.boards == []
